@@ -13,7 +13,7 @@ import {
     PeopleOutline,
     ManageSearchOutlined,
     PrecisionManufacturingOutlined,
-    CalendarMonthOutlined,
+    // CalendarMonthOutlined,
     UploadFileOutlined,
     SwapHorizOutlined,
     EditNoteOutlined,
@@ -120,8 +120,9 @@ const navGroups: NavGroup[] = [
         icon: <PrecisionManufacturingOutlined sx={gIc} />,
         items: [
             { to: '/produccion/dashboard', label: 'Dashboard', icon: <DashboardOutlined sx={ic} /> },
-            { to: '/produccion/programacion-gantt', label: 'Programación Gantt', icon: <CalendarMonthOutlined sx={ic} /> },
+            // { to: '/produccion/programacion-gantt', label: 'Programación Gantt', icon: <CalendarMonthOutlined sx={ic} /> },
             { to: '/produccion/planificacion', label: 'Carga de Producción del Día', icon: <UploadFileOutlined sx={ic} /> },
+            { to: '/produccion/abastecimiento-hilado', label: 'Abastecimiento de Hilado', icon: <LocalShippingOutlined sx={ic} /> },
             {
                 id: 'produccion-cambios',
                 label: 'Cambios',
@@ -392,6 +393,7 @@ export default function Layout() {
             DEPOSITO: [
                 '/deposito/dashboard', '/deposito/centro-comando', '/deposito/tareas', '/deposito/programacion', '/stock', '/movimientos', '/deposito/picking',
                 '/deposito/picking-produccion',
+                '/produccion/abastecimiento-hilado',
                 '/remitos-entrada', '/remitos-salida',
                 '/deposito/capacidad',
                 '/reporte-consumo-detallado', '/tasks',
@@ -433,8 +435,9 @@ export default function Layout() {
             ],
             PRODUCCION: [
                 '/produccion/dashboard',
-                '/produccion/programacion-gantt',
+                // '/produccion/programacion-gantt',
                 '/produccion/planificacion',
+                '/produccion/abastecimiento-hilado',
                 '/produccion/pedidos',
                 '/produccion/informe-tejeduria',
                 '/produccion/informe-cambios-dia',

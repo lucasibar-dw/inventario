@@ -63,6 +63,7 @@ const ChequeoLocalizadoPage = lazy(() => import('../../pages/quality/ChequeoLoca
 const OrdenesProduccionPage = lazy(() => import('../../pages/quality/OrdenesProduccionPage'));
 const StockPedidosArticulosPage = lazy(() => import('../../pages/produccion/StockPedidosArticulosPage'));
 const ProgramacionGanttPage = lazy(() => import('../../pages/produccion/ProgramacionGanttPage'));
+const AbastecimientoHiladoPage = lazy(() => import('../../pages/produccion/AbastecimientoHiladoPage'));
 const InformeTejeduriaPage = lazy(() => import('../../pages/produccion/InformeTejeduriaPage'));
 const InformeProduccionDepositoPage = lazy(() => import('../../pages/warehouse/InformeProduccionDepositoPage'));
 
@@ -160,6 +161,13 @@ export const router = createBrowserRouter([
               { path: "produccion/cambios", element: <LazyRoute element={CambioArticuloPage} /> },
               { path: "produccion/historial-cambios", element: <LazyRoute element={HistorialCambiosPage} /> },
               { path: "produccion/informe-cambios", element: <LazyRoute element={InformeCambiosPage} /> },
+            ]
+          },
+          // SECTOR: PRODUCCIÓN + DEPÓSITO (Abastecedor de Hilado)
+          {
+            element: <SectorGuard allowedSectors={['PRODUCCION', 'DEPOSITO']} />,
+            children: [
+              { path: "produccion/abastecimiento-hilado", element: <LazyRoute element={AbastecimientoHiladoPage} /> },
             ]
           },
           // SECTOR: DESARROLLO (y acceso desde Producción para completar estructuras/equivalencias)
