@@ -6,10 +6,193 @@ import {
     useGetCalibracionResumenQuery,
     useAplicarCodigosSusiMutation,
     useAplicarPesosConoEstandarMutation,
-    usePrevisualizarCsvControlGestionMutation,
+    usePrevisualizarResumenCsvControlGestionMutation,
     useAplicarCalibracionCsvMutation,
     type CsvPreviewResponse,
+    type CsvResumenPayload,
 } from '../../features/desarrollo/api/calibracion.api';
+
+function parseCsvLineClient(line: string, sep: string): string[] {
+    const result: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') {
+                current += '"';
+                i++;
+            } else {
+                inQuotes = !inQuotes;
+            }
+        } else if (ch === sep && !inQuotes) {
+            result.push(current);
+            current = '';
+        } else {
+            current += ch;
+        }
+    }
+    result.push(current);
+    return result;
+}
+
+function medianClient(values: number[]): number {
+    if (values.length === 0) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    const val = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+    return Math.round(val * 10) / 10;
+}
+
+async function aggregateControlGestionCsvInBrowser(file: File): Promise<CsvResumenPayload> {
+    const reader = file.stream().getReader();
+    const decoder = new TextDecoder('utf-8');
+    let leftover = '';
+    let isFirstLine = true;
+    let sep = ',';
+    let iSector = -1;
+    let iMaquina = -1;
+    let iArticulo = -1;
+    let iTiempoTej = -1;
+    let iTiempoStd = -1;
+    let iEfTej = -1;
+    let iAlim = -1;
+    let iTricolor = -1;
+
+    let filasTejeduria = 0;
+    let filasConTiempoValido = 0;
+
+    type Agg = {
+        a: string;
+        m: number;
+        tej: number[];
+        std: number[];
+        efSum: number;
+        efCount: number;
+        min: number;
+        max: number;
+        n: number;
+        da: boolean;
+        tri: boolean;
+    };
+    const map = new Map<string, Agg>();
+
+    const processLine = (rawLine: string) => {
+        const line = rawLine.trim();
+        if (!line) return;
+
+        if (isFirstLine) {
+            isFirstLine = false;
+            const cleanHeader = line.replace(/^\uFEFF/, '');
+            sep = cleanHeader.split(';').length > cleanHeader.split(',').length ? ';' : ',';
+            const headers = parseCsvLineClient(cleanHeader, sep).map((h) => h.trim().toUpperCase());
+            const idxOf = (...cands: string[]) => {
+                for (const c of cands) {
+                    const idx = headers.indexOf(c.toUpperCase());
+                    if (idx !== -1) return idx;
+                }
+                return -1;
+            };
+            iSector = idxOf('SECTOR GENERICO', 'NOMBRE SECTOR');
+            iMaquina = idxOf('MAQUINA');
+            iArticulo = idxOf('ARTICULO');
+            iTiempoTej = idxOf('TIEMPO TEJ');
+            iTiempoStd = idxOf('TIEMPO');
+            iEfTej = idxOf('%EFTEJ', '% EF 3', '% EF');
+            iAlim = idxOf('ALIMENTACION');
+            iTricolor = idxOf('TRICOLOR 2', 'TRICOLOR');
+
+            if (iMaquina === -1 || iArticulo === -1 || iTiempoTej === -1) {
+                throw new Error(
+                    'El CSV no tiene las columnas esperadas (MAQUINA, ARTICULO, tiempo TEJ). Verificá que sea CONTROL DE GESTION - CARGA.csv.',
+                );
+            }
+            return;
+        }
+
+        const cols = parseCsvLineClient(line, sep);
+        const sec = iSector !== -1 ? (cols[iSector] || '').trim().toUpperCase() : 'TEJEDURIA';
+        if (sec && sec !== 'TEJEDURIA') return;
+        filasTejeduria++;
+
+        const artRaw = (cols[iArticulo] || '').trim();
+        if (!artRaw || artRaw.toUpperCase() === 'SIN DEFINIR') return;
+
+        const maqNum = Number((cols[iMaquina] || '').trim());
+        if (!Number.isFinite(maqNum) || maqNum <= 0) return;
+
+        const tTej = Number((cols[iTiempoTej] || '').trim().replace(',', '.'));
+        if (!Number.isFinite(tTej) || tTej <= 10 || tTej > 1200) return;
+        filasConTiempoValido++;
+
+        const tStd =
+            iTiempoStd !== -1 ? Number((cols[iTiempoStd] || '').trim().replace(',', '.')) : NaN;
+        const efNum =
+            iEfTej !== -1
+                ? Number((cols[iEfTej] || '').trim().replace('%', '').replace(',', '.'))
+                : NaN;
+        const alim = iAlim !== -1 ? (cols[iAlim] || '').trim().toUpperCase() : '';
+        const tric = iTricolor !== -1 ? (cols[iTricolor] || '').trim().toUpperCase() : '';
+
+        const key = `${artRaw}__${maqNum}`;
+        let acc = map.get(key);
+        if (!acc) {
+            acc = {
+                a: artRaw,
+                m: maqNum,
+                tej: [],
+                std: [],
+                efSum: 0,
+                efCount: 0,
+                min: tTej,
+                max: tTej,
+                n: 0,
+                da: false,
+                tri: false,
+            };
+            map.set(key, acc);
+        }
+
+        acc.n++;
+        if (acc.tej.length < 300) acc.tej.push(tTej);
+        if (Number.isFinite(tStd) && tStd > 10 && tStd <= 1200 && acc.std.length < 100) {
+            acc.std.push(tStd);
+        }
+        if (Number.isFinite(efNum) && efNum > 0 && efNum <= 150) {
+            acc.efSum += efNum;
+            acc.efCount++;
+        }
+        if (tTej < acc.min) acc.min = tTej;
+        if (tTej > acc.max) acc.max = tTej;
+        if (alim === 'DOBLE') acc.da = true;
+        if (tric === 'TRICOLOR') acc.tri = true;
+    };
+
+    while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const chunk = leftover + decoder.decode(value, { stream: true });
+        const lines = chunk.split(/\r?\n/);
+        leftover = lines.pop() ?? '';
+        for (const l of lines) processLine(l);
+    }
+    if (leftover.trim()) processLine(leftover);
+
+    const grupos = Array.from(map.values()).map((acc) => ({
+        a: acc.a,
+        m: acc.m,
+        med: medianClient(acc.tej),
+        std: acc.std.length > 0 ? medianClient(acc.std) : null,
+        min: acc.min,
+        max: acc.max,
+        n: acc.n,
+        ef: acc.efCount > 0 ? Math.round((acc.efSum / acc.efCount) * 10) / 10 : null,
+        da: acc.da,
+        tri: acc.tri,
+    }));
+
+    return { filasTejeduria, filasConTiempoValido, grupos };
+}
 
 type ActiveTab = 'CSV_TIEMPOS' | 'SUSI' | 'PESOS_CONO' | 'BOM';
 
@@ -21,11 +204,14 @@ export function CalibracionDatosPage() {
     const { data: resumen, isLoading, isFetching, refetch } = useGetCalibracionResumenQuery();
     const [aplicarSusi, { isLoading: savingSusi }] = useAplicarCodigosSusiMutation();
     const [aplicarPesos, { isLoading: savingPesos }] = useAplicarPesosConoEstandarMutation();
-    const [previsualizarCsv, { isLoading: parsingCsv }] = usePrevisualizarCsvControlGestionMutation();
+    const [previsualizarResumenCsv, { isLoading: parsingCsvApi }] =
+        usePrevisualizarResumenCsvControlGestionMutation();
     const [aplicarCsv, { isLoading: applyingCsv }] = useAplicarCalibracionCsvMutation();
 
     const [activeTab, setActiveTab] = useState<ActiveTab>('CSV_TIEMPOS');
     const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+    const [parsingLocalCsv, setParsingLocalCsv] = useState(false);
+    const parsingCsv = parsingLocalCsv || parsingCsvApi;
 
     // --- Estado Tab 1: CSV Control de Gestión ---
     const [csvPreview, setCsvPreview] = useState<CsvPreviewResponse | null>(null);
@@ -56,13 +242,14 @@ export function CalibracionDatosPage() {
         return { confirmados, estimados, total: confirmados + estimados };
     }, [resumen]);
 
-    // --- Handlers Tab 1: CSV ---
+    // --- Handlers Tab 1: CSV (procesamiento streaming local en navegador -> envía solo resumen ~300 KB al back) ---
     const handleUploadCsv = async (file: File) => {
         setFeedback(null);
-        const fd = new FormData();
-        fd.append('file', file);
+        setParsingLocalCsv(true);
         try {
-            const res = await previsualizarCsv(fd).unwrap();
+            const payload = await aggregateControlGestionCsvInBrowser(file);
+            setParsingLocalCsv(false);
+            const res = await previsualizarResumenCsv(payload).unwrap();
             setCsvPreview(res);
             // Seleccionar todos por defecto
             const allKeys = new Set(
@@ -71,9 +258,10 @@ export function CalibracionDatosPage() {
             setSelectedCsvKeys(allKeys);
             setFeedback({
                 type: 'ok',
-                text: `CSV analizado: ${res.resumen.paresDetectados} pares (Artículo × Subtipo Der Will) detectados sobre ${res.resumen.articulosMatcheados} artículos.`,
+                text: `CSV analizado: ${res.resumen.paresDetectados} pares (Artículo × Subtipo Der Will) detectados sobre ${res.resumen.articulosMatcheados} artículos (${payload.grupos.length} pares máquina-artículo resumidos desde ${payload.filasTejeduria.toLocaleString('es-AR')} filas).`,
             });
         } catch (err: any) {
+            setParsingLocalCsv(false);
             setFeedback({
                 type: 'err',
                 text: err?.data?.message || err?.message || 'Error al analizar el archivo CSV.',

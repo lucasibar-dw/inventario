@@ -139,6 +139,25 @@ export interface CsvPreviewResponse {
     }>;
 }
 
+export interface CsvResumenGrupoPayload {
+    a: string;
+    m: number;
+    med: number;
+    std: number | null;
+    min: number;
+    max: number;
+    n: number;
+    ef: number | null;
+    da: boolean;
+    tri: boolean;
+}
+
+export interface CsvResumenPayload {
+    filasTejeduria: number;
+    filasConTiempoValido: number;
+    grupos: CsvResumenGrupoPayload[];
+}
+
 export const calibracionApi = api.injectEndpoints({
     endpoints: (builder) => ({
         getCalibracionResumen: builder.query<CalibracionResumenResponse, void>({
@@ -171,6 +190,13 @@ export const calibracionApi = api.injectEndpoints({
                 body: formData,
             }),
         }),
+        previsualizarResumenCsvControlGestion: builder.mutation<CsvPreviewResponse, CsvResumenPayload>({
+            query: (body) => ({
+                url: 'articulos/calibracion/csv-control-gestion/previsualizar-resumen',
+                method: 'POST',
+                body,
+            }),
+        }),
         aplicarCalibracionCsv: builder.mutation<
             { tiemposProcesados: number; susiActualizados: number },
             {
@@ -197,5 +223,6 @@ export const {
     useAplicarCodigosSusiMutation,
     useAplicarPesosConoEstandarMutation,
     usePrevisualizarCsvControlGestionMutation,
+    usePrevisualizarResumenCsvControlGestionMutation,
     useAplicarCalibracionCsvMutation,
 } = calibracionApi;
