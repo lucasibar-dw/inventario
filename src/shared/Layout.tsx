@@ -142,6 +142,7 @@ const navGroups: NavGroup[] = [
         icon: <ScienceOutlined sx={gIc} />,
         items: [
             { to: '/desarrollo/articulos', label: 'Catálogo de Artículos', icon: <MenuBookOutlined sx={ic} /> },
+            { to: '/desarrollo/calibracion', label: 'Calibración de Datos', icon: <FactCheckOutlined sx={ic} /> },
         ]
     },
     {
@@ -429,6 +430,7 @@ export default function Layout() {
             RRHH: ['/rrhh/dashboard'],
             DESARROLLO: [
                 '/desarrollo/articulos',
+                '/desarrollo/calibracion',
                 '/desarrollo/estructuras',
                 '/desarrollo/equivalencias',
                 '/desarrollo/maquinas',
@@ -438,6 +440,7 @@ export default function Layout() {
                 // '/produccion/programacion-gantt',
                 '/produccion/planificacion',
                 '/produccion/abastecimiento-hilado',
+                '/desarrollo/calibracion',
                 '/produccion/pedidos',
                 '/produccion/informe-tejeduria',
                 '/produccion/informe-cambios-dia',

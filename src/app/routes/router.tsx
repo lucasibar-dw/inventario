@@ -72,6 +72,7 @@ const DesarrolloArticulosPage = lazy(() => import('../../pages/desarrollo/Articu
 const DesarrolloEstructurasPage = lazy(() => import('../../pages/desarrollo/EstructurasPage').then(m => ({ default: m.EstructurasPage })));
 const DesarrolloEquivalenciasPage = lazy(() => import('../../pages/desarrollo/EquivalenciasPage').then(m => ({ default: m.EquivalenciasPage })));
 const DesarrolloMaquinasPage = lazy(() => import('../../pages/desarrollo/AsignacionMaquinasPage').then(m => ({ default: m.AsignacionMaquinasPage })));
+const DesarrolloCalibracionPage = lazy(() => import('../../pages/desarrollo/CalibracionDatosPage').then(m => ({ default: m.CalibracionDatosPage })));
 
 // New Sectors Dashboards
 const AdminDashboardPage = lazy(() => import('../../pages/admin/AdminDashboardPage'));
@@ -178,6 +179,7 @@ export const router = createBrowserRouter([
               { path: "desarrollo/articulos", element: <LazyRoute element={DesarrolloArticulosPage} /> },
               { path: "desarrollo/estructuras", element: <LazyRoute element={DesarrolloEstructurasPage} /> },
               { path: "desarrollo/maquinas", element: <LazyRoute element={DesarrolloMaquinasPage} /> },
+              { path: "desarrollo/calibracion", element: <LazyRoute element={DesarrolloCalibracionPage} /> },
             ]
           },
           // SECTOR: DEPÓSITO
