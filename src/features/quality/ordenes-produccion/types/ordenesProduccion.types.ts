@@ -249,6 +249,9 @@ export interface CambioArticuloHiladoItem {
     kgPorDocena: number;
     gramosPorDocena: number;
     sinEquivalenciaItem: boolean;
+    stockPickingKg?: number;
+    stockTotalKg?: number;
+    posicionesPicking?: string[];
 }
 
 export interface CambioArticuloRef {
