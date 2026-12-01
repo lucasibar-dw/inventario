@@ -81,6 +81,10 @@ const VentasDashboardPage = lazy(() => import('../../pages/sales/VentasDashboard
 const FinanzasDashboardPage = lazy(() => import('../../pages/finance/FinanzasDashboardPage'));
 const RRHHDashboardPage = lazy(() => import('../../pages/hr/RRHHDashboardPage'));
 
+// Sector: Importaciones
+const ImportacionesRemitosPage = lazy(() => import('../../pages/importaciones/ImportacionesRemitosPage'));
+const ImportacionesProveedoresPage = lazy(() => import('../../pages/importaciones/ImportacionesProveedoresPage'));
+
 // Other
 const AdminMovementsPage = lazy(() => import('../../pages/warehouse/AdminMovementsPage'));
 const NotificationsPage = lazy(() => import('../../pages/config/NotificationsPage'));
@@ -108,6 +112,7 @@ const getHome = (role?: string, sector?: string | null, sectors?: string[]) => {
 
     if (secList.includes('PRODUCCION')) return '/produccion/planificacion';
     if (secList.includes('COMPRAS')) return '/compras/dashboard';
+    if (secList.includes('IMPORTACIONES')) return '/importaciones/remitos';
     if (secList.includes('DEPOSITO')) return '/deposito/dashboard';
     if (secList.includes('DESARROLLO')) return '/desarrollo/articulos';
     if (secList.includes('VENTAS')) return '/ventas/dashboard';
@@ -272,9 +277,17 @@ export const router = createBrowserRouter([
               { path: "calidad/ordenes-produccion", element: <Navigate to="/produccion/planificacion" replace /> },
             ]
           },
+          // SECTOR: IMPORTACIONES
+          {
+            element: <SectorGuard allowedSectors={['IMPORTACIONES']} />,
+            children: [
+              { path: "importaciones/remitos", element: <LazyRoute element={ImportacionesRemitosPage} /> },
+              { path: "importaciones/proveedores", element: <LazyRoute element={ImportacionesProveedoresPage} /> },
+            ]
+          },
           // SHARED / OPERACIONES & CONFIGURACIÓN
           {
-            element: <SectorGuard allowedSectors={['DEPOSITO', 'COMPRAS', 'PRODUCCION']} />,
+            element: <SectorGuard allowedSectors={['DEPOSITO', 'COMPRAS', 'PRODUCCION', 'IMPORTACIONES']} />,
             children: [
               { path: "remitos-entrada", element: <LazyRoute element={RemitosEntradaPage} /> },
               { path: "items", element: <LazyRoute element={MaterialesPage} /> },

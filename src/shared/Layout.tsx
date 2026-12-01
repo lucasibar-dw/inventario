@@ -65,6 +65,8 @@ import {
     LogoutOutlined,
     ChevronRightOutlined,
     ChevronLeftOutlined,
+    PublicOutlined,
+    DescriptionOutlined,
 } from '@mui/icons-material';
 
 interface NavItem {
@@ -225,6 +227,15 @@ const navGroups: NavGroup[] = [
                     { to: '/socios', label: 'Proveedores / Socios', icon: <HandshakeOutlined sx={ic} /> },
                 ]
             },
+        ]
+    },
+    {
+        id: 'importaciones',
+        label: 'Importaciones',
+        icon: <PublicOutlined sx={gIc} />,
+        items: [
+            { to: '/importaciones/remitos', label: 'Seguimiento de Remitos', icon: <DescriptionOutlined sx={ic} /> },
+            { to: '/importaciones/proveedores', label: 'Proveedores Temporales', icon: <HandshakeOutlined sx={ic} /> },
         ]
     },
     {
@@ -413,6 +424,11 @@ export default function Layout() {
                 '/compras/materiales-criticos',
                 '/stock',
                 '/items', '/items/box-types', '/deposito', '/socios',
+            ],
+            IMPORTACIONES: [
+                '/importaciones/remitos',
+                '/importaciones/proveedores',
+                '/socios',
             ],
             MANTENIMIENTO: [
                 '/mantenimiento/dashboard', '/mantenimiento/monitoreo',
