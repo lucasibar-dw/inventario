@@ -120,13 +120,16 @@ export default function CargaProduccionDiaPage() {
     const [uploadError, setUploadError] = useState<string | null>(null);
     const [isDragging, setIsDragging] = useState(false);
 
-    // Filtros de búsqueda locales para las dos tablas
+    // Filtros de búsqueda locales y estado de minimizado/expandido para las dos tablas
+    const [isHiladoMinimized, setIsHiladoMinimized] = useState(false);
     const [searchHilado, setSearchHilado] = useState('');
     const [filterTipoHilado, setFilterTipoHilado] = useState<string>('TODOS');
     const [expandedHiladoId, setExpandedHiladoId] = useState<string | null>(null);
 
+    const [isCambiosMinimized, setIsCambiosMinimized] = useState(false);
     const [searchCambios, setSearchCambios] = useState('');
     const [filterAreaCambio, setFilterAreaCambio] = useState<string>('TODAS');
+    const [expandedCambioId, setExpandedCambioId] = useState<string | null>(null);
 
     useEffect(() => {
         setFilterAreaCambio('TODAS');
@@ -134,6 +137,7 @@ export default function CargaProduccionDiaPage() {
         setSearchHilado('');
         setSearchCambios('');
         setExpandedHiladoId(null);
+        setExpandedCambioId(null);
     }, [plantaSeleccionada, sectorSeleccionado]);
 
     // Edición inline de hora de cambio
@@ -843,60 +847,90 @@ export default function CargaProduccionDiaPage() {
                                 justifyContent: 'space-between',
                                 flexWrap: 'wrap',
                                 gap: '12px',
-                                marginBottom: '14px',
+                                marginBottom: isHiladoMinimized ? '0' : '14px',
                             }}
                         >
-                            <div>
-                                <h2 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#f9fafb' }}>
+                            <div
+                                onClick={() => setIsHiladoMinimized((prev) => !prev)}
+                                style={{ cursor: 'pointer', userSelect: 'none' }}
+                                title={isHiladoMinimized ? 'Expandir listado de hilado' : 'Minimizar listado de hilado'}
+                            >
+                                <h2
+                                    style={{
+                                        margin: 0,
+                                        fontSize: '17px',
+                                        fontWeight: 800,
+                                        color: '#f9fafb',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '8px',
+                                    }}
+                                >
+                                    <span style={{ color: '#60a5fa', fontSize: '14px' }}>
+                                        {isHiladoMinimized ? '▸' : '▾'}
+                                    </span>
                                     1. Listado de Hilado del Día ({filteredHilado.length})
                                 </h2>
                                 <div style={{ fontSize: '12px', color: '#9ca3af', marginTop: '2px' }}>
-                                    Conos calculados según material (Algodón 1 kg · Nylon 700 g · Lycra 3,5 kg · Goma 500 g). Stock del depósito de Hilado (excluye Pilar).
+                                    {isHiladoMinimized
+                                        ? `Minimizado · ${totalKilosHilado.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} kg · ${totalConos.toLocaleString('es-AR')} conos`
+                                        : 'Conos calculados según material (Algodón 1 kg · Nylon 700 g · Lycra 3,5 kg · Goma 500 g). Stock del depósito de Hilado (excluye Pilar).'}
                                 </div>
                             </div>
 
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                <select
-                                    value={filterTipoHilado}
-                                    onChange={(e) => setFilterTipoHilado(e.target.value)}
-                                    style={{
-                                        background: '#111827',
-                                        color: '#e5e7eb',
-                                        border: '1px solid rgba(255,255,255,0.12)',
-                                        borderRadius: '8px',
-                                        padding: '7px 10px',
-                                        fontSize: '12px',
-                                    }}
-                                >
-                                    <option value="TODOS">Todos los materiales</option>
-                                    <option value="ALGODON">Algodón (1 kg/cono)</option>
-                                    <option value="NYLON">Nylon / Poliéster (700 g/cono)</option>
-                                    <option value="LYCRA">Lycra (3,5 kg/cono)</option>
-                                    <option value="GOMA">Goma (500 g/cono)</option>
-                                </select>
+                                {!isHiladoMinimized && (
+                                    <>
+                                        <select
+                                            value={filterTipoHilado}
+                                            onChange={(e) => setFilterTipoHilado(e.target.value)}
+                                            style={{
+                                                background: '#111827',
+                                                color: '#e5e7eb',
+                                                border: '1px solid rgba(255,255,255,0.12)',
+                                                borderRadius: '8px',
+                                                padding: '7px 10px',
+                                                fontSize: '12px',
+                                            }}
+                                        >
+                                            <option value="TODOS">Todos los materiales</option>
+                                            <option value="ALGODON">Algodón (1 kg/cono)</option>
+                                            <option value="NYLON">Nylon / Poliéster (700 g/cono)</option>
+                                            <option value="LYCRA">Lycra (3,5 kg/cono)</option>
+                                            <option value="GOMA">Goma (500 g/cono)</option>
+                                        </select>
 
-                                <div style={{ width: isMobile ? '100%' : '230px' }}>
-                                    <Input
-                                        placeholder="Buscar hilado o artículo..."
-                                        value={searchHilado}
-                                        onChange={(val) => setSearchHilado(val)}
-                                    />
-                                </div>
+                                        <div style={{ width: isMobile ? '100%' : '230px' }}>
+                                            <Input
+                                                placeholder="Buscar hilado o artículo..."
+                                                value={searchHilado}
+                                                onChange={(val) => setSearchHilado(val)}
+                                            />
+                                        </div>
 
+                                        <Btn
+                                            variant="secondary"
+                                            onClick={() =>
+                                                exportListadoHiladoDiaToExcel(
+                                                    filteredHilado,
+                                                    `hilado_dia_${activePlanilla.fechas?.[0] || 'planilla'}.xlsx`,
+                                                )
+                                            }
+                                        >
+                                            📥 Exportar Excel
+                                        </Btn>
+                                    </>
+                                )}
                                 <Btn
                                     variant="secondary"
-                                    onClick={() =>
-                                        exportListadoHiladoDiaToExcel(
-                                            filteredHilado,
-                                            `hilado_dia_${activePlanilla.fechas?.[0] || 'planilla'}.xlsx`,
-                                        )
-                                    }
+                                    onClick={() => setIsHiladoMinimized((prev) => !prev)}
                                 >
-                                    📥 Exportar Excel
+                                    {isHiladoMinimized ? '▸ Expandir' : '▾ Minimizar'}
                                 </Btn>
                             </div>
                         </div>
 
+                        {!isHiladoMinimized && (
                         <div style={{ overflowX: 'auto' }}>
                             <table
                                 style={{
@@ -1142,8 +1176,8 @@ export default function CargaProduccionDiaPage() {
                                 </tbody>
                             </table>
                         </div>
+                        )}
                     </Card>
-
                     {/* =====================================================================
                         LISTADO 2: CAMBIOS DE MÁQUINA (Máquina, Sale, Entra, Hora, Tipo, Duración)
                        ===================================================================== */}
@@ -1155,61 +1189,91 @@ export default function CargaProduccionDiaPage() {
                                 justifyContent: 'space-between',
                                 flexWrap: 'wrap',
                                 gap: '12px',
-                                marginBottom: '14px',
+                                marginBottom: isCambiosMinimized ? '0' : '14px',
                             }}
                         >
-                            <div>
-                                <h2 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#f9fafb' }}>
+                            <div
+                                onClick={() => setIsCambiosMinimized((prev) => !prev)}
+                                style={{ cursor: 'pointer', userSelect: 'none' }}
+                                title={isCambiosMinimized ? 'Expandir listado de cambios' : 'Minimizar listado de cambios'}
+                            >
+                                <h2
+                                    style={{
+                                        margin: 0,
+                                        fontSize: '17px',
+                                        fontWeight: 800,
+                                        color: '#f9fafb',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '8px',
+                                    }}
+                                >
+                                    <span style={{ color: '#60a5fa', fontSize: '14px' }}>
+                                        {isCambiosMinimized ? '▸' : '▾'}
+                                    </span>
                                     2. Listado de Cambios de Máquina ({filteredCambios.length})
                                 </h2>
                                 <div style={{ fontSize: '12px', color: '#9ca3af', marginTop: '2px' }}>
-                                    Solo máquinas con cambio en la planilla. Hacé clic en la hora para editarla o en cualquier artículo con alerta para vincularlo.
+                                    {isCambiosMinimized
+                                        ? `Minimizado · ${listadoCambios.length} cambios programados en la planilla`
+                                        : 'Solo máquinas con cambio en la planilla. Hacé clic en cualquier cambio para expandir y ver el hilado por docena de ambas medias.'}
                                 </div>
                             </div>
 
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                                <select
-                                    value={filterAreaCambio}
-                                    onChange={(e) => setFilterAreaCambio(e.target.value)}
-                                    style={{
-                                        background: '#111827',
-                                        color: '#e5e7eb',
-                                        border: '1px solid rgba(255,255,255,0.12)',
-                                        borderRadius: '8px',
-                                        padding: '7px 10px',
-                                        fontSize: '12px',
-                                    }}
-                                >
-                                    <option value="TODAS">Todas las áreas</option>
-                                    {(activePlanilla.areas || []).map((a) => (
-                                        <option key={a} value={a}>
-                                            Área {a}
-                                        </option>
-                                    ))}
-                                </select>
+                                {!isCambiosMinimized && (
+                                    <>
+                                        <select
+                                            value={filterAreaCambio}
+                                            onChange={(e) => setFilterAreaCambio(e.target.value)}
+                                            style={{
+                                                background: '#111827',
+                                                color: '#e5e7eb',
+                                                border: '1px solid rgba(255,255,255,0.12)',
+                                                borderRadius: '8px',
+                                                padding: '7px 10px',
+                                                fontSize: '12px',
+                                            }}
+                                        >
+                                            <option value="TODAS">Todas las áreas</option>
+                                            {(activePlanilla.areas || []).map((a) => (
+                                                <option key={a} value={a}>
+                                                    Área {a}
+                                                </option>
+                                            ))}
+                                        </select>
 
-                                <div style={{ width: isMobile ? '100%' : '230px' }}>
-                                    <Input
-                                        placeholder="Buscar máquina o artículo..."
-                                        value={searchCambios}
-                                        onChange={(val) => setSearchCambios(val)}
-                                    />
-                                </div>
+                                        <div style={{ width: isMobile ? '100%' : '230px' }}>
+                                            <Input
+                                                placeholder="Buscar máquina o artículo..."
+                                                value={searchCambios}
+                                                onChange={(val) => setSearchCambios(val)}
+                                            />
+                                        </div>
 
+                                        <Btn
+                                            variant="secondary"
+                                            onClick={() =>
+                                                exportListadoCambiosDiaToExcel(
+                                                    filteredCambios,
+                                                    `cambios_dia_${activePlanilla.fechas?.[0] || 'planilla'}.xlsx`,
+                                                )
+                                            }
+                                        >
+                                            📥 Exportar Excel
+                                        </Btn>
+                                    </>
+                                )}
                                 <Btn
                                     variant="secondary"
-                                    onClick={() =>
-                                        exportListadoCambiosDiaToExcel(
-                                            filteredCambios,
-                                            `cambios_dia_${activePlanilla.fechas?.[0] || 'planilla'}.xlsx`,
-                                        )
-                                    }
+                                    onClick={() => setIsCambiosMinimized((prev) => !prev)}
                                 >
-                                    📥 Exportar Excel
+                                    {isCambiosMinimized ? '▸ Expandir' : '▾ Minimizar'}
                                 </Btn>
                             </div>
                         </div>
 
+                        {!isCambiosMinimized && (
                         <div style={{ overflowX: 'auto' }}>
                             <table
                                 style={{
@@ -1251,6 +1315,16 @@ export default function CargaProduccionDiaPage() {
                                     ) : (
                                         filteredCambios.map((c) => {
                                             const isEditingHora = editingHoraId === c.id;
+                                            const isExpanded = expandedCambioId === c.id;
+
+                                            const salienteHilados = c.articuloSaliente.hiladosPorDocena || [];
+                                            const entranteHilados = c.articuloEntrante.hiladosPorDocena || [];
+                                            const salienteCodes = new Set(
+                                                salienteHilados.map((h) => h.codigoHilado.toUpperCase()),
+                                            );
+                                            const entranteCodes = new Set(
+                                                entranteHilados.map((h) => h.codigoHilado.toUpperCase()),
+                                            );
 
                                             const renderArticuloCell = (ref: CambioArticuloRef) => {
                                                 const needsAction = ref.estadoMatch !== 'OK';
@@ -1278,13 +1352,14 @@ export default function CargaProduccionDiaPage() {
                                                             {needsAction && (
                                                                 <button
                                                                     type="button"
-                                                                    onClick={() =>
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
                                                                         abrirAccionDesdeRefCambio(
                                                                             ref,
                                                                             c.maquina,
                                                                             c.area,
-                                                                        )
-                                                                    }
+                                                                        );
+                                                                    }}
                                                                     style={{
                                                                         background:
                                                                             ref.estadoMatch === 'SIN_MATCH'
@@ -1325,169 +1400,613 @@ export default function CargaProduccionDiaPage() {
                                                 );
                                             };
 
-                                            return (
-                                                <tr
-                                                    key={c.id}
-                                                    style={{
-                                                        borderBottom: '1px solid rgba(255,255,255,0.06)',
-                                                    }}
-                                                >
-                                                    {/* Máquina */}
-                                                    <td style={{ padding: '11px 12px', whiteSpace: 'nowrap' }}>
-                                                        <div style={{ fontWeight: 800, color: '#60a5fa', fontSize: '14px' }}>
-                                                            Máq #{c.maquina}
-                                                        </div>
-                                                        <div style={{ fontSize: '11px', color: '#9ca3af' }}>
-                                                            Área {c.area || '-'} · Turno {c.turno === 'N' ? 'Noche' : 'Mañana'}
-                                                        </div>
-                                                    </td>
+                                            const renderHiladoMediaPanel = (
+                                                titulo: string,
+                                                rol: 'SALIENTE' | 'ENTRANTE',
+                                                ref: CambioArticuloRef,
+                                                otherCodes: Set<string>,
+                                            ) => {
+                                                const hilados = ref.hiladosPorDocena || [];
+                                                const totalKgDoc =
+                                                    Math.round(
+                                                        hilados.reduce((acc, item) => acc + item.kgPorDocena, 0) *
+                                                            10000,
+                                                    ) / 10000;
+                                                const totalGrDoc = Math.round(totalKgDoc * 1000 * 10) / 10;
+                                                const isSaliente = rol === 'SALIENTE';
+                                                const accentColor = isSaliente ? '#f87171' : '#34d399';
+                                                const borderColor = isSaliente
+                                                    ? 'rgba(248, 113, 113, 0.3)'
+                                                    : 'rgba(52, 211, 153, 0.3)';
 
-                                                    {/* De qué artículo sale */}
-                                                    <td style={{ padding: '11px 12px' }}>
-                                                        {renderArticuloCell(c.articuloSaliente)}
-                                                    </td>
-
-                                                    {/* A qué artículo entra */}
-                                                    <td style={{ padding: '11px 12px' }}>
-                                                        {renderArticuloCell(c.articuloEntrante)}
-                                                    </td>
-
-                                                    {/* Hora en que se va a hacer (default 07:00 AM en M / 06:00 AM en N, editable + señal discreta) */}
-                                                    <td style={{ padding: '11px 12px', whiteSpace: 'nowrap' }}>
-                                                        {isEditingHora ? (
-                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                                <input
-                                                                    type="time"
-                                                                    value={editingHoraValue}
-                                                                    onChange={(e) => setEditingHoraValue(e.target.value)}
-                                                                    style={{
-                                                                        background: '#111827',
-                                                                        color: '#f9fafb',
-                                                                        border: '1px solid #60a5fa',
-                                                                        borderRadius: '6px',
-                                                                        padding: '4px 6px',
-                                                                        fontSize: '12px',
-                                                                    }}
-                                                                />
-                                                                <button
-                                                                    type="button"
-                                                                    disabled={isSavingHora}
-                                                                    onClick={() =>
-                                                                        void handleGuardarHoraCambio(c, editingHoraValue)
-                                                                    }
-                                                                    style={{
-                                                                        background: '#2563eb',
-                                                                        color: '#fff',
-                                                                        border: 'none',
-                                                                        borderRadius: '6px',
-                                                                        padding: '4px 8px',
-                                                                        fontSize: '11px',
-                                                                        cursor: 'pointer',
-                                                                    }}
-                                                                >
-                                                                    OK
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setEditingHoraId(null)}
-                                                                    style={{
-                                                                        background: 'transparent',
-                                                                        color: '#9ca3af',
-                                                                        border: 'none',
-                                                                        fontSize: '11px',
-                                                                        cursor: 'pointer',
-                                                                    }}
-                                                                >
-                                                                    ✕
-                                                                </button>
-                                                            </div>
-                                                        ) : (
-                                                            <div style={{ display: 'inline-flex', alignItems: 'center' }}>
-                                                                <span
-                                                                    onClick={() => {
-                                                                        setEditingHoraId(c.id);
-                                                                        setEditingHoraValue(c.hora);
-                                                                    }}
-                                                                    title="Hacé clic para cambiar la hora"
-                                                                    style={{
-                                                                        fontWeight: 700,
-                                                                        color: '#f9fafb',
-                                                                        padding: '4px 8px',
-                                                                        borderRadius: '6px',
-                                                                        background: 'rgba(255,255,255,0.05)',
-                                                                        border: '1px dashed rgba(255,255,255,0.18)',
-                                                                        cursor: 'pointer',
-                                                                    }}
-                                                                >
-                                                                    🕒 {c.hora} hs
-                                                                </span>
-                                                                {c.horaEsDefault && (
-                                                                    <InfoSignal
-                                                                        color="#60a5fa"
-                                                                        text={c.motivoHora}
-                                                                    />
-                                                                )}
-                                                            </div>
-                                                        )}
-                                                    </td>
-
-                                                    {/* Tipo de cambio según los artículos */}
-                                                    <td style={{ padding: '11px 12px' }}>
-                                                        <div style={{ display: 'inline-flex', alignItems: 'center' }}>
-                                                            <Badge
-                                                                color={
-                                                                    c.tipoCambio.includes('ARTÍCULO')
-                                                                        ? '#ef4444'
-                                                                        : c.tipoCambio.includes('COLOR') &&
-                                                                            c.tipoCambio.includes('TALLE')
-                                                                          ? '#f59e0b'
-                                                                          : c.tipoCambio.includes('TALLE')
-                                                                            ? '#3b82f6'
-                                                                            : '#10b981'
-                                                                }
-                                                            >
-                                                                {c.tipoCambio}
-                                                            </Badge>
-                                                            {c.tipoEsInferidoSinMatch && (
-                                                                <InfoSignal
-                                                                    color="#f59e0b"
-                                                                    text="Tipo de cambio deducido de los códigos/talles/colores del PDF porque uno de los dos artículos aún no está matcheado en el catálogo."
-                                                                />
-                                                            )}
-                                                        </div>
-                                                    </td>
-
-                                                    {/* Cuánto se espera que tarde un cambio así */}
-                                                    <td
+                                                return (
+                                                    <div
                                                         style={{
-                                                            padding: '11px 12px',
-                                                            textAlign: 'right',
-                                                            whiteSpace: 'nowrap',
+                                                            borderRadius: '10px',
+                                                            background: 'rgba(15, 23, 42, 0.78)',
+                                                            border: `1px solid ${borderColor}`,
+                                                            padding: '12px 14px',
+                                                            display: 'flex',
+                                                            flexDirection: 'column',
+                                                            gap: '10px',
                                                         }}
                                                     >
                                                         <div
                                                             style={{
-                                                                display: 'inline-flex',
-                                                                alignItems: 'center',
-                                                                justifyContent: 'flex-end',
-                                                                fontWeight: 800,
-                                                                color: '#fbbf24',
+                                                                display: 'flex',
+                                                                alignItems: 'flex-start',
+                                                                justifyContent: 'space-between',
+                                                                gap: '8px',
+                                                                flexWrap: 'wrap',
                                                             }}
                                                         >
-                                                            {c.duracionTexto}
-                                                            <InfoSignal
-                                                                color="#f59e0b"
-                                                                text={`${c.motivoDuracion}. Se descuentan ${c.duracionEsperadaMin} min de las 24 hs del día (Saliente: ${c.horasTejidoSaliente}h · Entrante: ${c.horasTejidoEntranteDia}h).`}
-                                                            />
+                                                            <div>
+                                                                <div
+                                                                    style={{
+                                                                        fontSize: '11px',
+                                                                        fontWeight: 800,
+                                                                        textTransform: 'uppercase',
+                                                                        letterSpacing: '0.04em',
+                                                                        color: accentColor,
+                                                                    }}
+                                                                >
+                                                                    {titulo}
+                                                                </div>
+                                                                <div
+                                                                    style={{
+                                                                        fontSize: '14px',
+                                                                        fontWeight: 800,
+                                                                        color: '#f9fafb',
+                                                                        marginTop: '2px',
+                                                                    }}
+                                                                >
+                                                                    {ref.codigoCatalogo || ref.codigoSusana}
+                                                                    {ref.talle ? ` · Talle ${ref.talle}` : ''}
+                                                                </div>
+                                                                <div style={{ fontSize: '11px', color: '#9ca3af' }}>
+                                                                    {ref.descripcion}
+                                                                    {ref.color ? ` · ${ref.color}` : ''}
+                                                                </div>
+                                                            </div>
+                                                            <Badge color={isSaliente ? '#ef4444' : '#10b981'}>
+                                                                {hilados.length} hilado{hilados.length === 1 ? '' : 's'}
+                                                            </Badge>
                                                         </div>
-                                                    </td>
-                                                </tr>
+
+                                                        {hilados.length === 0 ? (
+                                                            <div
+                                                                style={{
+                                                                    padding: '14px 12px',
+                                                                    borderRadius: '8px',
+                                                                    background: 'rgba(245, 158, 11, 0.08)',
+                                                                    border: '1px dashed rgba(245, 158, 11, 0.35)',
+                                                                    fontSize: '12px',
+                                                                    color: '#fde68a',
+                                                                    display: 'flex',
+                                                                    alignItems: 'center',
+                                                                    justifyContent: 'space-between',
+                                                                    gap: '10px',
+                                                                    flexWrap: 'wrap',
+                                                                }}
+                                                            >
+                                                                <span>
+                                                                    {ref.estadoMatch === 'SIN_MATCH'
+                                                                        ? 'Artículo sin matchear en el catálogo; no se puede mostrar su composición.'
+                                                                        : 'Este artículo aún no tiene estructura de hilado cargada.'}
+                                                                </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        abrirAccionDesdeRefCambio(
+                                                                            ref,
+                                                                            c.maquina,
+                                                                            c.area,
+                                                                        );
+                                                                    }}
+                                                                    style={{
+                                                                        background: 'rgba(59, 130, 246, 0.22)',
+                                                                        color: '#93c5fd',
+                                                                        border: '1px solid rgba(59, 130, 246, 0.45)',
+                                                                        borderRadius: '6px',
+                                                                        padding: '4px 9px',
+                                                                        fontSize: '11px',
+                                                                        fontWeight: 700,
+                                                                        cursor: 'pointer',
+                                                                    }}
+                                                                >
+                                                                    {ref.estadoMatch === 'SIN_MATCH'
+                                                                        ? '🔗 Matchear'
+                                                                        : '🧩 Cargar estructura'}
+                                                                </button>
+                                                            </div>
+                                                        ) : (
+                                                            <div style={{ overflowX: 'auto' }}>
+                                                                <table
+                                                                    style={{
+                                                                        width: '100%',
+                                                                        borderCollapse: 'collapse',
+                                                                        fontSize: '12px',
+                                                                    }}
+                                                                >
+                                                                    <thead>
+                                                                        <tr
+                                                                            style={{
+                                                                                borderBottom:
+                                                                                    '1px solid rgba(255,255,255,0.1)',
+                                                                                color: '#9ca3af',
+                                                                                fontSize: '10px',
+                                                                                textTransform: 'uppercase',
+                                                                            }}
+                                                                        >
+                                                                            <th
+                                                                                style={{
+                                                                                    padding: '6px 8px',
+                                                                                    textAlign: 'left',
+                                                                                }}
+                                                                            >
+                                                                                Hilado
+                                                                            </th>
+                                                                            <th
+                                                                                style={{
+                                                                                    padding: '6px 8px',
+                                                                                    textAlign: 'right',
+                                                                                    whiteSpace: 'nowrap',
+                                                                                }}
+                                                                            >
+                                                                                Kg / doc.
+                                                                            </th>
+                                                                            <th
+                                                                                style={{
+                                                                                    padding: '6px 8px',
+                                                                                    textAlign: 'right',
+                                                                                    whiteSpace: 'nowrap',
+                                                                                }}
+                                                                            >
+                                                                                g / doc.
+                                                                            </th>
+                                                                        </tr>
+                                                                    </thead>
+                                                                    <tbody>
+                                                                        {hilados.map((hItem) => {
+                                                                            const isShared = otherCodes.has(
+                                                                                hItem.codigoHilado.toUpperCase(),
+                                                                            );
+                                                                            return (
+                                                                                <tr
+                                                                                    key={`${hItem.codigoComponente}-${hItem.codigoHilado}`}
+                                                                                    style={{
+                                                                                        borderBottom:
+                                                                                            '1px solid rgba(255,255,255,0.05)',
+                                                                                    }}
+                                                                                >
+                                                                                    <td style={{ padding: '7px 8px' }}>
+                                                                                        <div
+                                                                                            style={{
+                                                                                                display: 'flex',
+                                                                                                alignItems: 'center',
+                                                                                                gap: '6px',
+                                                                                                flexWrap: 'wrap',
+                                                                                            }}
+                                                                                        >
+                                                                                            <span
+                                                                                                style={{
+                                                                                                    fontWeight: 700,
+                                                                                                    color: '#f3f4f6',
+                                                                                                }}
+                                                                                            >
+                                                                                                {hItem.codigoHilado}
+                                                                                            </span>
+                                                                                            <span
+                                                                                                style={{
+                                                                                                    fontSize: '10px',
+                                                                                                    fontWeight: 700,
+                                                                                                    padding: '1px 6px',
+                                                                                                    borderRadius: '999px',
+                                                                                                    background: isShared
+                                                                                                        ? 'rgba(59, 130, 246, 0.16)'
+                                                                                                        : isSaliente
+                                                                                                          ? 'rgba(239, 68, 68, 0.16)'
+                                                                                                          : 'rgba(16, 185, 129, 0.16)',
+                                                                                                    color: isShared
+                                                                                                        ? '#93c5fd'
+                                                                                                        : isSaliente
+                                                                                                          ? '#fca5a5'
+                                                                                                          : '#6ee7b7',
+                                                                                                }}
+                                                                                            >
+                                                                                                {isShared
+                                                                                                    ? 'Se mantiene'
+                                                                                                    : isSaliente
+                                                                                                      ? 'Sale'
+                                                                                                      : 'Entra'}
+                                                                                            </span>
+                                                                                        </div>
+                                                                                        <div
+                                                                                            style={{
+                                                                                                fontSize: '11px',
+                                                                                                color: '#9ca3af',
+                                                                                                marginTop: '1px',
+                                                                                            }}
+                                                                                        >
+                                                                                            {hItem.descripcion}
+                                                                                            {hItem.categoria
+                                                                                                ? ` · ${hItem.categoria}`
+                                                                                                : ''}
+                                                                                        </div>
+                                                                                    </td>
+                                                                                    <td
+                                                                                        style={{
+                                                                                            padding: '7px 8px',
+                                                                                            textAlign: 'right',
+                                                                                            fontWeight: 700,
+                                                                                            color: '#f9fafb',
+                                                                                            whiteSpace: 'nowrap',
+                                                                                        }}
+                                                                                    >
+                                                                                        {hItem.kgPorDocena.toLocaleString(
+                                                                                            'es-AR',
+                                                                                            {
+                                                                                                minimumFractionDigits: 3,
+                                                                                                maximumFractionDigits: 4,
+                                                                                            },
+                                                                                        )}{' '}
+                                                                                        kg
+                                                                                    </td>
+                                                                                    <td
+                                                                                        style={{
+                                                                                            padding: '7px 8px',
+                                                                                            textAlign: 'right',
+                                                                                            color: '#d1d5db',
+                                                                                            whiteSpace: 'nowrap',
+                                                                                        }}
+                                                                                    >
+                                                                                        {hItem.gramosPorDocena.toLocaleString(
+                                                                                            'es-AR',
+                                                                                            {
+                                                                                                minimumFractionDigits: 0,
+                                                                                                maximumFractionDigits: 1,
+                                                                                            },
+                                                                                        )}{' '}
+                                                                                        g
+                                                                                    </td>
+                                                                                </tr>
+                                                                            );
+                                                                        })}
+                                                                    </tbody>
+                                                                    <tfoot>
+                                                                        <tr
+                                                                            style={{
+                                                                                borderTop:
+                                                                                    '1px solid rgba(255,255,255,0.14)',
+                                                                                background: 'rgba(255,255,255,0.03)',
+                                                                            }}
+                                                                        >
+                                                                            <td
+                                                                                style={{
+                                                                                    padding: '7px 8px',
+                                                                                    fontWeight: 800,
+                                                                                    color: '#e5e7eb',
+                                                                                }}
+                                                                            >
+                                                                                Total por docena
+                                                                            </td>
+                                                                            <td
+                                                                                style={{
+                                                                                    padding: '7px 8px',
+                                                                                    textAlign: 'right',
+                                                                                    fontWeight: 800,
+                                                                                    color: accentColor,
+                                                                                    whiteSpace: 'nowrap',
+                                                                                }}
+                                                                            >
+                                                                                {totalKgDoc.toLocaleString('es-AR', {
+                                                                                    minimumFractionDigits: 3,
+                                                                                    maximumFractionDigits: 4,
+                                                                                })}{' '}
+                                                                                kg
+                                                                            </td>
+                                                                            <td
+                                                                                style={{
+                                                                                    padding: '7px 8px',
+                                                                                    textAlign: 'right',
+                                                                                    fontWeight: 700,
+                                                                                    color: '#e5e7eb',
+                                                                                    whiteSpace: 'nowrap',
+                                                                                }}
+                                                                            >
+                                                                                {totalGrDoc.toLocaleString('es-AR', {
+                                                                                    minimumFractionDigits: 0,
+                                                                                    maximumFractionDigits: 1,
+                                                                                })}{' '}
+                                                                                g
+                                                                            </td>
+                                                                        </tr>
+                                                                    </tfoot>
+                                                                </table>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            };
+
+                                            return (
+                                                <React.Fragment key={c.id}>
+                                                    <tr
+                                                        onClick={() =>
+                                                            setExpandedCambioId(isExpanded ? null : c.id)
+                                                        }
+                                                        style={{
+                                                            borderBottom: '1px solid rgba(255,255,255,0.06)',
+                                                            cursor: 'pointer',
+                                                            background: isExpanded
+                                                                ? 'rgba(59, 130, 246, 0.08)'
+                                                                : 'transparent',
+                                                        }}
+                                                    >
+                                                        {/* Máquina */}
+                                                        <td style={{ padding: '11px 12px', whiteSpace: 'nowrap' }}>
+                                                            <div
+                                                                style={{
+                                                                    fontWeight: 800,
+                                                                    color: '#60a5fa',
+                                                                    fontSize: '14px',
+                                                                    display: 'flex',
+                                                                    alignItems: 'center',
+                                                                    gap: '6px',
+                                                                }}
+                                                            >
+                                                                <span>{isExpanded ? '▾' : '▸'}</span>
+                                                                <span>Máq #{c.maquina}</span>
+                                                            </div>
+                                                            <div style={{ fontSize: '11px', color: '#9ca3af' }}>
+                                                                Área {c.area || '-'} · Turno{' '}
+                                                                {c.turno === 'N' ? 'Noche' : 'Mañana'}
+                                                            </div>
+                                                        </td>
+
+                                                        {/* De qué artículo sale */}
+                                                        <td style={{ padding: '11px 12px' }}>
+                                                            {renderArticuloCell(c.articuloSaliente)}
+                                                        </td>
+
+                                                        {/* A qué artículo entra */}
+                                                        <td style={{ padding: '11px 12px' }}>
+                                                            {renderArticuloCell(c.articuloEntrante)}
+                                                        </td>
+
+                                                        {/* Hora en que se va a hacer (default 07:00 AM en M / 06:00 AM en N, editable + señal discreta) */}
+                                                        <td
+                                                            onClick={(e) => e.stopPropagation()}
+                                                            style={{ padding: '11px 12px', whiteSpace: 'nowrap' }}
+                                                        >
+                                                            {isEditingHora ? (
+                                                                <div
+                                                                    style={{
+                                                                        display: 'flex',
+                                                                        alignItems: 'center',
+                                                                        gap: '6px',
+                                                                    }}
+                                                                >
+                                                                    <input
+                                                                        type="time"
+                                                                        value={editingHoraValue}
+                                                                        onChange={(e) =>
+                                                                            setEditingHoraValue(e.target.value)
+                                                                        }
+                                                                        style={{
+                                                                            background: '#111827',
+                                                                            color: '#f9fafb',
+                                                                            border: '1px solid #60a5fa',
+                                                                            borderRadius: '6px',
+                                                                            padding: '4px 6px',
+                                                                            fontSize: '12px',
+                                                                        }}
+                                                                    />
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={isSavingHora}
+                                                                        onClick={() =>
+                                                                            void handleGuardarHoraCambio(
+                                                                                c,
+                                                                                editingHoraValue,
+                                                                            )
+                                                                        }
+                                                                        style={{
+                                                                            background: '#2563eb',
+                                                                            color: '#fff',
+                                                                            border: 'none',
+                                                                            borderRadius: '6px',
+                                                                            padding: '4px 8px',
+                                                                            fontSize: '11px',
+                                                                            cursor: 'pointer',
+                                                                        }}
+                                                                    >
+                                                                        OK
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setEditingHoraId(null)}
+                                                                        style={{
+                                                                            background: 'transparent',
+                                                                            color: '#9ca3af',
+                                                                            border: 'none',
+                                                                            fontSize: '11px',
+                                                                            cursor: 'pointer',
+                                                                        }}
+                                                                    >
+                                                                        ✕
+                                                                    </button>
+                                                                </div>
+                                                            ) : (
+                                                                <div
+                                                                    style={{
+                                                                        display: 'inline-flex',
+                                                                        alignItems: 'center',
+                                                                    }}
+                                                                >
+                                                                    <span
+                                                                        onClick={() => {
+                                                                            setEditingHoraId(c.id);
+                                                                            setEditingHoraValue(c.hora);
+                                                                        }}
+                                                                        title="Hacé clic para cambiar la hora"
+                                                                        style={{
+                                                                            fontWeight: 700,
+                                                                            color: '#f9fafb',
+                                                                            padding: '4px 8px',
+                                                                            borderRadius: '6px',
+                                                                            background: 'rgba(255,255,255,0.05)',
+                                                                            border: '1px dashed rgba(255,255,255,0.18)',
+                                                                            cursor: 'pointer',
+                                                                        }}
+                                                                    >
+                                                                        🕒 {c.hora} hs
+                                                                    </span>
+                                                                    {c.horaEsDefault && (
+                                                                        <InfoSignal
+                                                                            color="#60a5fa"
+                                                                            text={c.motivoHora}
+                                                                        />
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        </td>
+
+                                                        {/* Tipo de cambio según los artículos */}
+                                                        <td style={{ padding: '11px 12px' }}>
+                                                            <div
+                                                                style={{
+                                                                    display: 'inline-flex',
+                                                                    alignItems: 'center',
+                                                                }}
+                                                            >
+                                                                <Badge
+                                                                    color={
+                                                                        c.tipoCambio.includes('ARTÍCULO')
+                                                                            ? '#ef4444'
+                                                                            : c.tipoCambio.includes('COLOR') &&
+                                                                                c.tipoCambio.includes('TALLE')
+                                                                              ? '#f59e0b'
+                                                                              : c.tipoCambio.includes('TALLE')
+                                                                                ? '#3b82f6'
+                                                                                : '#10b981'
+                                                                    }
+                                                                >
+                                                                    {c.tipoCambio}
+                                                                </Badge>
+                                                                {c.tipoEsInferidoSinMatch && (
+                                                                    <InfoSignal
+                                                                        color="#f59e0b"
+                                                                        text="Tipo de cambio deducido de los códigos/talles/colores del PDF porque uno de los dos artículos aún no está matcheado en el catálogo."
+                                                                    />
+                                                                )}
+                                                            </div>
+                                                        </td>
+
+                                                        {/* Cuánto se espera que tarde un cambio así */}
+                                                        <td
+                                                            style={{
+                                                                padding: '11px 12px',
+                                                                textAlign: 'right',
+                                                                whiteSpace: 'nowrap',
+                                                            }}
+                                                        >
+                                                            <div
+                                                                style={{
+                                                                    display: 'inline-flex',
+                                                                    alignItems: 'center',
+                                                                    justifyContent: 'flex-end',
+                                                                    fontWeight: 800,
+                                                                    color: '#fbbf24',
+                                                                }}
+                                                            >
+                                                                {c.duracionTexto}
+                                                                <InfoSignal
+                                                                    color="#f59e0b"
+                                                                    text={`${c.motivoDuracion}. Se descuentan ${c.duracionEsperadaMin} min de las 24 hs del día (Saliente: ${c.horasTejidoSaliente}h · Entrante: ${c.horasTejidoEntranteDia}h).`}
+                                                                />
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+
+                                                    {/* Desglose expandible: listado de hilado por docena de ambas medias */}
+                                                    {isExpanded && (
+                                                        <tr style={{ background: 'rgba(17, 24, 39, 0.72)' }}>
+                                                            <td
+                                                                colSpan={6}
+                                                                style={{
+                                                                    padding: '14px 16px',
+                                                                    borderBottom:
+                                                                        '1px solid rgba(59, 130, 246, 0.25)',
+                                                                }}
+                                                            >
+                                                                <div
+                                                                    style={{
+                                                                        marginBottom: '12px',
+                                                                        padding: '8px 12px',
+                                                                        borderRadius: '8px',
+                                                                        background: 'rgba(59, 130, 246, 0.12)',
+                                                                        border: '1px solid rgba(59, 130, 246, 0.3)',
+                                                                        color: '#bfdbfe',
+                                                                        fontSize: '12px',
+                                                                        display: 'flex',
+                                                                        alignItems: 'center',
+                                                                        justifyContent: 'space-between',
+                                                                        gap: '10px',
+                                                                        flexWrap: 'wrap',
+                                                                    }}
+                                                                >
+                                                                    <span>
+                                                                        ℹ️ <strong>Aclaración:</strong> los valores de
+                                                                        composición de hilado mostrados abajo
+                                                                        corresponden al consumo{' '}
+                                                                        <strong>por docena</strong> de medias (kg y
+                                                                        gramos por cada docena).
+                                                                    </span>
+                                                                    <span
+                                                                        style={{
+                                                                            fontSize: '11px',
+                                                                            color: '#93c5fd',
+                                                                        }}
+                                                                    >
+                                                                        Máq #{c.maquina} · {c.tipoMaquina}
+                                                                    </span>
+                                                                </div>
+
+                                                                <div
+                                                                    style={{
+                                                                        display: 'grid',
+                                                                        gridTemplateColumns: isMobile
+                                                                            ? '1fr'
+                                                                            : '1fr 1fr',
+                                                                        gap: '14px',
+                                                                    }}
+                                                                >
+                                                                    {renderHiladoMediaPanel(
+                                                                        'Media que estaba (Saliente)',
+                                                                        'SALIENTE',
+                                                                        c.articuloSaliente,
+                                                                        entranteCodes,
+                                                                    )}
+                                                                    {renderHiladoMediaPanel(
+                                                                        'Media que entra (Entrante)',
+                                                                        'ENTRANTE',
+                                                                        c.articuloEntrante,
+                                                                        salienteCodes,
+                                                                    )}
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    )}
+                                                </React.Fragment>
                                             );
                                         })
                                     )}
                                 </tbody>
                             </table>
                         </div>
+                        )}
                     </Card>
                 </>
             )}

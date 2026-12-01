@@ -241,6 +241,16 @@ export interface HiladoPlanillaItem {
     }[];
 }
 
+export interface CambioArticuloHiladoItem {
+    codigoComponente: string;
+    codigoHilado: string;
+    descripcion: string;
+    categoria: string;
+    kgPorDocena: number;
+    gramosPorDocena: number;
+    sinEquivalenciaItem: boolean;
+}
+
 export interface CambioArticuloRef {
     codigoSusana: string;
     codigoCatalogo: string | null;
@@ -249,6 +259,7 @@ export interface CambioArticuloRef {
     talle: string;
     color: string;
     estadoMatch: EstadoMatchArticuloPlanilla;
+    hiladosPorDocena?: CambioArticuloHiladoItem[];
 }
 
 export interface CambioPlanillaItem {
