@@ -123,6 +123,7 @@ export default function CargaProduccionDiaPage() {
     const filesInputRef = useRef<HTMLInputElement>(null);
     const hiladoSectionRef = useRef<HTMLDivElement>(null);
     const cambiosSectionRef = useRef<HTMLDivElement>(null);
+    const movMaquinaSectionRef = useRef<HTMLDivElement>(null);
 
     // Filtros superiores predeterminados: Der Will + Tejeduría
     const [plantaSeleccionada, setPlantaSeleccionada] = useState<string>('Der Will');
@@ -174,6 +175,19 @@ export default function CargaProduccionDiaPage() {
     });
     const [sortCambiosBy, setSortCambiosBy] = useState<'MAQUINA' | 'HORA'>('MAQUINA');
     const [expandedCambioId, setExpandedCambioId] = useState<string | null>(null);
+
+    // Estado de minimizado y filtros para Listado 3 (Qué sacar y qué meter por máquina)
+    const [isMovMaquinaMinimized, setIsMovMaquinaMinimized] = useState(false);
+    const [searchMov, setSearchMov] = useState('');
+    const [filterAreaMov, setFilterAreaMov] = useState<string>(() => {
+        try {
+            return localStorage.getItem('carga_prod_area_filter') || 'TODAS';
+        } catch {
+            return 'TODAS';
+        }
+    });
+    const [sortMovBy, setSortMovBy] = useState<'MAQUINA' | 'HORA'>('MAQUINA');
+    const [onlyConMovimientoHilado, setOnlyConMovimientoHilado] = useState(true);
 
     // Checklist local de cambios realizados en el turno (por planilla)
     const checklistStorageKey = useMemo(() => {
@@ -430,6 +444,402 @@ export default function CargaProduccionDiaPage() {
         () => listadoCambios.filter((c) => Boolean(cambiosHechos[c.id])).length,
         [listadoCambios, cambiosHechos],
     );
+
+    // Listado 3: Qué sacar y qué meter por máquina (con conos estimados y posición de picking)
+    const pesoConoByCodigo = useMemo(() => {
+        const map = new Map<string, number>();
+        listadoHilado.forEach((h) => {
+            if (h.pesoConoKg > 0) {
+                map.set(h.codigoHilado.toUpperCase(), h.pesoConoKg);
+                if (h.codigoComponenteBom) map.set(h.codigoComponenteBom.toUpperCase(), h.pesoConoKg);
+            }
+        });
+        return map;
+    }, [listadoHilado]);
+
+    const resolvePesoConoFallback = (h: CambioArticuloHiladoItem): number => {
+        const fromMap =
+            pesoConoByCodigo.get(h.codigoHilado.toUpperCase()) ||
+            pesoConoByCodigo.get(h.codigoComponente.toUpperCase());
+        if (fromMap && fromMap > 0) return fromMap;
+        const text = `${h.categoria} ${h.descripcion} ${h.codigoHilado}`.toUpperCase();
+        if (text.includes('LYCRA') || text.includes('ELASTANO')) return 3.5;
+        if (text.includes('GOMA')) return 0.5;
+        if (text.includes('NYLON') || text.includes('POLIAMIDA') || text.includes('POLIESTER')) return 0.7;
+        return 1;
+    };
+
+    const movimientosPorMaquina = useMemo(() => {
+        const ritmoDocHora = activePlanilla?.contextoPlanta?.ritmoDocenasPorHoraDefault || 0.8;
+
+        return listadoCambios.map((c) => {
+            const salienteHilados = c.articuloSaliente.hiladosPorDocena || [];
+            const entranteHilados = c.articuloEntrante.hiladosPorDocena || [];
+            const salienteSet = new Set(salienteHilados.map((h) => h.codigoHilado.toUpperCase()));
+            const entranteSet = new Set(entranteHilados.map((h) => h.codigoHilado.toUpperCase()));
+
+            const docenasEntranteDia = Math.max(0, (c.horasTejidoEntranteDia || 0) * ritmoDocHora);
+            const docenasSalienteDia = Math.max(0, (c.horasTejidoSaliente || 0) * ritmoDocHora);
+
+            const sacar = salienteHilados
+                .filter((h) => !entranteSet.has(h.codigoHilado.toUpperCase()))
+                .map((h) => {
+                    const pesoCono = resolvePesoConoFallback(h);
+                    const kgEst = Math.round(docenasSalienteDia * h.kgPorDocena * 100) / 100;
+                    const conosEst = kgEst > 0 ? Math.max(1, Math.ceil(kgEst / pesoCono)) : 1;
+                    return { ...h, pesoConoKg: pesoCono, kgDiaEstimado: kgEst, conosEstimados: conosEst };
+                });
+
+            const meter = entranteHilados
+                .filter((h) => !salienteSet.has(h.codigoHilado.toUpperCase()))
+                .map((h) => {
+                    const pesoCono = resolvePesoConoFallback(h);
+                    const kgEst = Math.round(docenasEntranteDia * h.kgPorDocena * 100) / 100;
+                    const conosEst = kgEst > 0 ? Math.max(1, Math.ceil(kgEst / pesoCono)) : 1;
+                    return { ...h, pesoConoKg: pesoCono, kgDiaEstimado: kgEst, conosEstimados: conosEst };
+                });
+
+            const mantener = entranteHilados.filter((h) => salienteSet.has(h.codigoHilado.toUpperCase()));
+            const faltaEstructura = salienteHilados.length === 0 || entranteHilados.length === 0;
+
+            return {
+                cambio: c,
+                sacar,
+                meter,
+                mantener,
+                faltaEstructura,
+                totalConosMeter: meter.reduce((acc, item) => acc + item.conosEstimados, 0),
+                totalKgMeter: Math.round(meter.reduce((acc, item) => acc + item.kgDiaEstimado, 0) * 100) / 100,
+            };
+        });
+    }, [listadoCambios, pesoConoByCodigo, activePlanilla]);
+
+    const filteredMovimientos = useMemo(() => {
+        const list = movimientosPorMaquina.filter((m) => {
+            const c = m.cambio;
+            if (filterAreaMov !== 'TODAS' && String(c.area) !== filterAreaMov) return false;
+            if (onlyConMovimientoHilado && !m.faltaEstructura && m.sacar.length === 0 && m.meter.length === 0) {
+                return false;
+            }
+            if (!searchMov.trim()) return true;
+            return matchesSearch(
+                searchMov,
+                c.maquina,
+                `M${c.maquina}`,
+                c.area,
+                c.articuloSaliente.codigoCatalogo,
+                c.articuloSaliente.codigoSusana,
+                c.articuloEntrante.codigoCatalogo,
+                c.articuloEntrante.codigoSusana,
+                ...m.sacar.flatMap((h) => [h.codigoHilado, h.descripcion]),
+                ...m.meter.flatMap((h) => [h.codigoHilado, h.descripcion, ...(h.posicionesPicking || [])]),
+            );
+        });
+        if (sortMovBy === 'HORA') {
+            return [...list].sort(
+                (a, b) => a.cambio.hora.localeCompare(b.cambio.hora) || a.cambio.maquina - b.cambio.maquina,
+            );
+        }
+        return [...list].sort(
+            (a, b) => a.cambio.maquina - b.cambio.maquina || a.cambio.hora.localeCompare(b.cambio.hora),
+        );
+    }, [movimientosPorMaquina, filterAreaMov, onlyConMovimientoHilado, searchMov, sortMovBy]);
+
+    useEffect(() => {
+        if (filterAreaMov !== 'TODAS' && areasDisponibles.length > 0 && !areasDisponibles.includes(filterAreaMov)) {
+            setFilterAreaMov('TODAS');
+        }
+    }, [areasDisponibles, filterAreaMov]);
+
+    const handlePrintMovimientosMaquina = () => {
+        if (filteredMovimientos.length === 0) {
+            alert('No hay máquinas en el listado para imprimir con los filtros actuales.');
+            return;
+        }
+
+        const esc = (val: string | number | null | undefined) =>
+            String(val ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+
+        const areaLabel = filterAreaMov === 'TODAS' ? 'Todas las áreas' : `Área ${filterAreaMov}`;
+        const sectorLabel = sectorSeleccionado === 'TEJEDURIA' ? 'Tejeduría' : sectorSeleccionado;
+        const nowStr = new Date().toLocaleString('es-AR', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+        });
+
+        const totalConosPrint = filteredMovimientos.reduce((acc, m) => acc + m.totalConosMeter, 0);
+
+        const cardsHtml = filteredMovimientos
+            .map((m) => {
+                const c = m.cambio;
+                const salCode = c.articuloSaliente.codigoCatalogo || c.articuloSaliente.codigoSusana;
+                const entCode = c.articuloEntrante.codigoCatalogo || c.articuloEntrante.codigoSusana;
+
+                const sacarRows =
+                    m.sacar.length === 0
+                        ? `<div class="empty">Sin hilados para retirar.</div>`
+                        : m.sacar
+                              .map(
+                                  (h) => `
+                                  <div class="yarn-row">
+                                      <div class="yarn-main">
+                                          <span class="chk">☐</span>
+                                          <div>
+                                              <div class="yarn-code">${esc(h.codigoHilado)}</div>
+                                              <div class="yarn-desc">${esc(h.descripcion)}</div>
+                                          </div>
+                                      </div>
+                                      <div class="yarn-qty">
+                                          <div class="qty-strong">Retirar</div>
+                                          <div class="qty-sub">${esc(h.gramosPorDocena.toLocaleString('es-AR', { maximumFractionDigits: 1 }))} g/doc.</div>
+                                      </div>
+                                  </div>`,
+                              )
+                              .join('');
+
+                const meterRows =
+                    m.meter.length === 0
+                        ? `<div class="empty">Sin hilados nuevos para subir.</div>`
+                        : m.meter
+                              .map((h) => {
+                                  const pickText =
+                                      h.posicionesPicking && h.posicionesPicking.length > 0
+                                          ? `<div class="picking">Picking: ${esc(h.posicionesPicking.slice(0, 3).join(', '))}</div>`
+                                          : '';
+                                  return `
+                                  <div class="yarn-row">
+                                      <div class="yarn-main">
+                                          <span class="chk">☐</span>
+                                          <div>
+                                              <div class="yarn-code">${esc(h.codigoHilado)}</div>
+                                              <div class="yarn-desc">${esc(h.descripcion)}</div>
+                                              ${pickText}
+                                          </div>
+                                      </div>
+                                      <div class="yarn-qty">
+                                          <div class="qty-strong">${h.conosEstimados} cono${h.conosEstimados === 1 ? '' : 's'}</div>
+                                          <div class="qty-sub">${esc(h.kgDiaEstimado.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 2 }))} kg · ${esc(h.gramosPorDocena.toLocaleString('es-AR', { maximumFractionDigits: 1 }))} g/doc.</div>
+                                      </div>
+                                  </div>`;
+                              })
+                              .join('');
+
+                const bodyHtml = m.faltaEstructura
+                    ? `<div class="warn-box">⚠ Falta matchear o cargar estructura en al menos una de las dos medias.</div>`
+                    : `
+                    <div class="cols">
+                        <div class="col col-sacar">
+                            <div class="col-title">SACAR DE MÁQUINA (${m.sacar.length})</div>
+                            ${sacarRows}
+                        </div>
+                        <div class="col col-meter">
+                            <div class="col-title">METER EN MÁQUINA (${m.meter.length}) · Est. ${esc(c.horasTejidoEntranteDia)}h</div>
+                            ${meterRows}
+                        </div>
+                    </div>`;
+
+                return `
+                <div class="card">
+                    <div class="card-head">
+                        <div class="card-head-left">
+                            <span class="chk-lg">☐</span>
+                            <span class="maq">Máq #${esc(c.maquina)}</span>
+                            <span class="meta">Área ${esc(c.area || '-')} · ${esc(c.hora)} hs · ${c.turno === 'N' ? 'Noche' : 'Mañana'}</span>
+                            <span class="arts">${esc(salCode)} → ${esc(entCode)}</span>
+                        </div>
+                        <div class="card-head-right">
+                            <span class="pill pill-sacar">Sacar: ${m.sacar.length}</span>
+                            <span class="pill pill-meter">Meter: ${m.meter.length} (${m.totalConosMeter} conos)</span>
+                            <span class="pill pill-quedan">Quedan: ${m.mantener.length}</span>
+                        </div>
+                    </div>
+                    ${bodyHtml}
+                </div>`;
+            })
+            .join('');
+
+        const html = `<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <title>Qué Sacar y Qué Meter por Máquina - ${esc(fechaDiaFormateada)}</title>
+    <style>
+        @page { size: A4 portrait; margin: 12mm; }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            color: #111827;
+            background: #ffffff;
+            margin: 0;
+            padding: 0;
+            font-size: 11px;
+            line-height: 1.35;
+        }
+        .header {
+            border-bottom: 2px solid #111827;
+            padding-bottom: 8px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 12px;
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 800;
+        }
+        .header .sub {
+            margin-top: 3px;
+            font-size: 11px;
+            color: #374151;
+        }
+        .header .right {
+            text-align: right;
+            font-size: 10px;
+            color: #4b5563;
+            white-space: nowrap;
+        }
+        .note {
+            background: #f3f4f6;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            padding: 6px 10px;
+            font-size: 10px;
+            color: #1f2937;
+            margin-bottom: 10px;
+        }
+        .card {
+            border: 1.5px solid #9ca3af;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            padding: 8px 10px;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .card-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            border-bottom: 1px solid #e5e7eb;
+            padding-bottom: 6px;
+            margin-bottom: 8px;
+        }
+        .card-head-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .chk-lg { font-size: 15px; line-height: 1; }
+        .chk { font-size: 13px; line-height: 1; margin-top: 1px; }
+        .maq { font-size: 14px; font-weight: 900; }
+        .meta { font-size: 11px; color: #4b5563; }
+        .arts { font-size: 11px; font-weight: 700; color: #111827; }
+        .card-head-right { display: flex; gap: 5px; flex-wrap: wrap; }
+        .pill {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 4px;
+            border: 1px solid #d1d5db;
+        }
+        .pill-sacar { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+        .pill-meter { background: #ecfdf5; border-color: #6ee7b7; color: #065f46; }
+        .pill-quedan { background: #eff6ff; border-color: #93c5fd; color: #1e40af; }
+        .cols {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .col {
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            padding: 6px 8px;
+        }
+        .col-sacar { border-left: 3px solid #dc2626; }
+        .col-meter { border-left: 3px solid #059669; }
+        .col-title {
+            font-size: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+            color: #111827;
+        }
+        .yarn-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 8px;
+            padding: 4px 0;
+            border-top: 1px dashed #e5e7eb;
+        }
+        .yarn-row:first-of-type { border-top: none; }
+        .yarn-main { display: flex; align-items: flex-start; gap: 5px; }
+        .yarn-code { font-weight: 800; font-size: 11px; }
+        .yarn-desc { font-size: 10px; color: #4b5563; }
+        .picking { font-size: 10px; font-weight: 700; color: #1d4ed8; margin-top: 1px; }
+        .yarn-qty { text-align: right; white-space: nowrap; }
+        .qty-strong { font-weight: 800; font-size: 11px; }
+        .qty-sub { font-size: 9.5px; color: #4b5563; }
+        .empty { font-size: 10px; color: #6b7280; font-style: italic; }
+        .warn-box {
+            padding: 6px 8px;
+            background: #fffbeb;
+            border: 1px dashed #f59e0b;
+            border-radius: 6px;
+            font-size: 10.5px;
+            color: #92400e;
+        }
+        @media print {
+            body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div>
+            <h1>Qué Sacar y Qué Meter por Máquina</h1>
+            <div class="sub">
+                Planta: <strong>${esc(plantaSeleccionada)}</strong> · Sector: <strong>${esc(sectorLabel)}</strong> · Fecha planilla: <strong>${esc(fechaDiaFormateada)}</strong> · Filtro: <strong>${esc(areaLabel)}</strong>
+            </div>
+        </div>
+        <div class="right">
+            <div><strong>${filteredMovimientos.length}</strong> máquina${filteredMovimientos.length === 1 ? '' : 's'} · <strong>${totalConosPrint}</strong> conos a meter</div>
+            <div>Impreso: ${esc(nowStr)}</div>
+        </div>
+    </div>
+    <div class="note">
+        <strong>Aclaración:</strong> los conos y kilos a meter están estimados según las horas de tejido restantes del día; los valores en <strong>g/doc.</strong> corresponden a la composición por docena de medias.
+    </div>
+    ${cardsHtml}
+    <script>
+        window.onload = function () {
+            window.focus();
+            window.print();
+        };
+    </script>
+</body>
+</html>`;
+
+        const printWin = window.open('', '_blank', 'width=980,height=760');
+        if (!printWin) {
+            alert('El navegador bloqueó la ventana emergente de impresión. Permití pop-ups para imprimir el informe.');
+            return;
+        }
+        printWin.document.open();
+        printWin.document.write(html);
+        printWin.document.close();
+    };
 
     const pendientes: PendientePlanillaItem[] = useMemo(() => {
         return activePlanilla?.pendientesCompletar || [];
@@ -2468,7 +2878,7 @@ export default function CargaProduccionDiaPage() {
                         LISTADO 2: CAMBIOS DE MÁQUINA (Minimizable + Expandible + Tablet Cards)
                        ===================================================================== */}
                     <div ref={cambiosSectionRef}>
-                        <Card style={{ padding: isTablet ? '14px' : '18px' }}>
+                        <Card style={{ marginBottom: '20px', padding: isTablet ? '14px' : '18px' }}>
                             <div
                                 style={{
                                     display: 'flex',
@@ -2996,6 +3406,572 @@ export default function CargaProduccionDiaPage() {
                                                     })}
                                                 </tbody>
                                             </table>
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                        </Card>
+                    </div>
+
+                    {/* =====================================================================
+                        LISTADO 3: QUÉ SACAR Y QUÉ METER POR MÁQUINA (Minimizable + Tablet & PC)
+                       ===================================================================== */}
+                    <div ref={movMaquinaSectionRef}>
+                        <Card style={{ padding: isTablet ? '14px' : '18px' }}>
+                            <div
+                                style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    flexWrap: 'wrap',
+                                    gap: '10px',
+                                    marginBottom: isMovMaquinaMinimized ? '0' : '14px',
+                                }}
+                            >
+                                <div
+                                    onClick={() => setIsMovMaquinaMinimized((prev) => !prev)}
+                                    style={{ cursor: 'pointer', userSelect: 'none' }}
+                                >
+                                    <h2
+                                        style={{
+                                            margin: 0,
+                                            fontSize: isTablet ? '17px' : '18px',
+                                            fontWeight: 800,
+                                            color: '#f9fafb',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: '8px',
+                                        }}
+                                    >
+                                        <span style={{ color: '#34d399', fontSize: '15px' }}>
+                                            {isMovMaquinaMinimized ? '▸' : '▾'}
+                                        </span>
+                                        3. Qué Sacar y Qué Meter por Máquina ({filteredMovimientos.length})
+                                    </h2>
+                                    <div style={{ fontSize: '12px', color: '#9ca3af', marginTop: '2px' }}>
+                                        {isMovMaquinaMinimized
+                                            ? `Minimizado · ${filteredMovimientos.length} máquinas con movimiento de hilado`
+                                            : 'Hoja directa por máquina: qué hilados retirar de la fileta y cuántos conos/kg nuevos subir para el día (con posición de picking y g/docena).'}
+                                    </div>
+                                </div>
+
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                    <Btn
+                                        variant="primary"
+                                        onClick={handlePrintMovimientosMaquina}
+                                        disabled={filteredMovimientos.length === 0}
+                                    >
+                                        🖨️ Imprimir
+                                    </Btn>
+                                    <Btn
+                                        variant="secondary"
+                                        onClick={() => setIsMovMaquinaMinimized((prev) => !prev)}
+                                    >
+                                        {isMovMaquinaMinimized ? '▸ Expandir' : '▾ Minimizar'}
+                                    </Btn>
+                                </div>
+                            </div>
+
+                            {!isMovMaquinaMinimized && (
+                                <>
+                                    {/* Chips táctiles de Área + Filtro solo con cambio de hilado + Orden + Buscador */}
+                                    <div
+                                        style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            flexWrap: 'wrap',
+                                            gap: '10px',
+                                            marginBottom: '14px',
+                                        }}
+                                    >
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                            <button
+                                                type="button"
+                                                onClick={() => setFilterAreaMov('TODAS')}
+                                                style={chipStyle(filterAreaMov === 'TODAS', '#10b981')}
+                                            >
+                                                Todas las áreas
+                                            </button>
+                                            {areasDisponibles.map((a) => (
+                                                <button
+                                                    key={a}
+                                                    type="button"
+                                                    onClick={() => setFilterAreaMov(a)}
+                                                    style={chipStyle(filterAreaMov === a, '#10b981')}
+                                                >
+                                                    Área {a}
+                                                </button>
+                                            ))}
+                                            <button
+                                                type="button"
+                                                onClick={() => setOnlyConMovimientoHilado((prev) => !prev)}
+                                                style={chipStyle(onlyConMovimientoHilado, '#f59e0b')}
+                                            >
+                                                🧵 Solo si cambia hilado
+                                            </button>
+                                        </div>
+
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setSortMovBy((prev) => (prev === 'MAQUINA' ? 'HORA' : 'MAQUINA'))
+                                                }
+                                                style={chipStyle(sortMovBy === 'HORA', '#8b5cf6')}
+                                            >
+                                                ↕ Orden: {sortMovBy === 'HORA' ? 'Por Hora' : 'Por Máquina'}
+                                            </button>
+                                            <div style={{ width: isMobile ? '100%' : '230px' }}>
+                                                <Input
+                                                    placeholder="Buscar máquina, hilado o picking..."
+                                                    value={searchMov}
+                                                    onChange={(val) => setSearchMov(val)}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {filteredMovimientos.length === 0 ? (
+                                        <div
+                                            style={{
+                                                padding: '28px',
+                                                textAlign: 'center',
+                                                color: '#9ca3af',
+                                                fontSize: '13px',
+                                            }}
+                                        >
+                                            No hay máquinas con movimientos de hilado para ese filtro.
+                                        </div>
+                                    ) : (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                            {filteredMovimientos.map((m) => {
+                                                const c = m.cambio;
+                                                const isHecho = Boolean(cambiosHechos[c.id]);
+
+                                                return (
+                                                    <div
+                                                        key={c.id}
+                                                        style={{
+                                                            borderRadius: '14px',
+                                                            padding: isTablet ? '14px' : '14px 16px',
+                                                            background: isHecho
+                                                                ? 'rgba(16, 185, 129, 0.06)'
+                                                                : 'rgba(15, 23, 42, 0.78)',
+                                                            border: isHecho
+                                                                ? '1px solid rgba(16, 185, 129, 0.35)'
+                                                                : '1px solid rgba(255,255,255,0.1)',
+                                                            display: 'flex',
+                                                            flexDirection: 'column',
+                                                            gap: '12px',
+                                                        }}
+                                                    >
+                                                        {/* Cabecera de la máquina */}
+                                                        <div
+                                                            style={{
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'space-between',
+                                                                flexWrap: 'wrap',
+                                                                gap: '10px',
+                                                            }}
+                                                        >
+                                                            <div
+                                                                style={{
+                                                                    display: 'flex',
+                                                                    alignItems: 'center',
+                                                                    gap: '10px',
+                                                                    flexWrap: 'wrap',
+                                                                }}
+                                                            >
+                                                                <span
+                                                                    style={{
+                                                                        fontSize: '16px',
+                                                                        fontWeight: 900,
+                                                                        color: '#60a5fa',
+                                                                    }}
+                                                                >
+                                                                    Máq #{c.maquina}
+                                                                </span>
+                                                                <span style={{ fontSize: '12px', color: '#9ca3af' }}>
+                                                                    Área {c.area || '-'} · 🕒 {c.hora} hs ·{' '}
+                                                                    {c.turno === 'N' ? 'Noche' : 'Mañana'}
+                                                                </span>
+                                                                <span
+                                                                    style={{
+                                                                        fontSize: '12px',
+                                                                        color: '#cbd5e1',
+                                                                        fontWeight: 700,
+                                                                    }}
+                                                                >
+                                                                    {c.articuloSaliente.codigoCatalogo ||
+                                                                        c.articuloSaliente.codigoSusana}{' '}
+                                                                    →{' '}
+                                                                    {c.articuloEntrante.codigoCatalogo ||
+                                                                        c.articuloEntrante.codigoSusana}
+                                                                </span>
+                                                            </div>
+
+                                                            <div
+                                                                style={{
+                                                                    display: 'flex',
+                                                                    alignItems: 'center',
+                                                                    gap: '6px',
+                                                                    flexWrap: 'wrap',
+                                                                }}
+                                                            >
+                                                                <Badge color="#ef4444">
+                                                                    Sacar: {m.sacar.length}
+                                                                </Badge>
+                                                                <Badge color="#10b981">
+                                                                    Meter: {m.meter.length} ({m.totalConosMeter} conos)
+                                                                </Badge>
+                                                                <Badge color="#3b82f6">
+                                                                    Quedan: {m.mantener.length}
+                                                                </Badge>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => toggleCambioHecho(c.id)}
+                                                                    style={{
+                                                                        padding: '6px 11px',
+                                                                        borderRadius: '8px',
+                                                                        border: isHecho
+                                                                            ? '1px solid rgba(16, 185, 129, 0.5)'
+                                                                            : '1px solid rgba(255,255,255,0.16)',
+                                                                        background: isHecho
+                                                                            ? 'rgba(16, 185, 129, 0.22)'
+                                                                            : 'rgba(255,255,255,0.05)',
+                                                                        color: isHecho ? '#6ee7b7' : '#cbd5e1',
+                                                                        fontSize: '12px',
+                                                                        fontWeight: 700,
+                                                                        cursor: 'pointer',
+                                                                    }}
+                                                                >
+                                                                    {isHecho ? '✓ Listo' : '○ Pendiente'}
+                                                                </button>
+                                                            </div>
+                                                        </div>
+
+                                                        {m.faltaEstructura ? (
+                                                            <div
+                                                                style={{
+                                                                    padding: '10px 12px',
+                                                                    borderRadius: '10px',
+                                                                    background: 'rgba(245, 158, 11, 0.1)',
+                                                                    border: '1px dashed rgba(245, 158, 11, 0.4)',
+                                                                    color: '#fde68a',
+                                                                    fontSize: '12px',
+                                                                    display: 'flex',
+                                                                    alignItems: 'center',
+                                                                    justifyContent: 'space-between',
+                                                                    flexWrap: 'wrap',
+                                                                    gap: '8px',
+                                                                }}
+                                                            >
+                                                                <span>
+                                                                    ⚠️ Falta matchear o cargar estructura en al menos
+                                                                    una de las dos medias para calcular qué sacar y qué
+                                                                    meter.
+                                                                </span>
+                                                                <div style={{ display: 'flex', gap: '6px' }}>
+                                                                    {(c.articuloSaliente.hiladosPorDocena || [])
+                                                                        .length === 0 && (
+                                                                        <Btn
+                                                                            variant="secondary"
+                                                                            small
+                                                                            onClick={() =>
+                                                                                abrirAccionDesdeRefCambio(
+                                                                                    c.articuloSaliente,
+                                                                                    c.maquina,
+                                                                                    c.area,
+                                                                                )
+                                                                            }
+                                                                        >
+                                                                            Completar Saliente
+                                                                        </Btn>
+                                                                    )}
+                                                                    {(c.articuloEntrante.hiladosPorDocena || [])
+                                                                        .length === 0 && (
+                                                                        <Btn
+                                                                            variant="secondary"
+                                                                            small
+                                                                            onClick={() =>
+                                                                                abrirAccionDesdeRefCambio(
+                                                                                    c.articuloEntrante,
+                                                                                    c.maquina,
+                                                                                    c.area,
+                                                                                )
+                                                                            }
+                                                                        >
+                                                                            Completar Entrante
+                                                                        </Btn>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        ) : (
+                                                            /* Dos columnas: SACAR vs METER */
+                                                            <div
+                                                                style={{
+                                                                    display: 'grid',
+                                                                    gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
+                                                                    gap: '12px',
+                                                                }}
+                                                            >
+                                                                {/* Columna izquierda: QUÉ SACAR */}
+                                                                <div
+                                                                    style={{
+                                                                        borderRadius: '10px',
+                                                                        padding: '12px',
+                                                                        background: 'rgba(239, 68, 68, 0.07)',
+                                                                        border: '1px solid rgba(239, 68, 68, 0.28)',
+                                                                    }}
+                                                                >
+                                                                    <div
+                                                                        style={{
+                                                                            fontSize: '12px',
+                                                                            fontWeight: 800,
+                                                                            color: '#fca5a5',
+                                                                            textTransform: 'uppercase',
+                                                                            marginBottom: '8px',
+                                                                            display: 'flex',
+                                                                            justifyContent: 'space-between',
+                                                                            alignItems: 'center',
+                                                                        }}
+                                                                    >
+                                                                        <span>🔴 Sacar de Máquina ({m.sacar.length})</span>
+                                                                        <span style={{ fontSize: '10px', color: '#9ca3af' }}>
+                                                                            Composición por docena
+                                                                        </span>
+                                                                    </div>
+
+                                                                    {m.sacar.length === 0 ? (
+                                                                        <div style={{ fontSize: '12px', color: '#9ca3af' }}>
+                                                                            No hay hilados para retirar (se mantienen los
+                                                                            mismos).
+                                                                        </div>
+                                                                    ) : (
+                                                                        <div
+                                                                            style={{
+                                                                                display: 'flex',
+                                                                                flexDirection: 'column',
+                                                                                gap: '6px',
+                                                                            }}
+                                                                        >
+                                                                            {m.sacar.map((h) => (
+                                                                                <div
+                                                                                    key={h.codigoHilado}
+                                                                                    style={{
+                                                                                        display: 'flex',
+                                                                                        justifyContent: 'space-between',
+                                                                                        alignItems: 'center',
+                                                                                        gap: '8px',
+                                                                                        padding: '8px 10px',
+                                                                                        borderRadius: '8px',
+                                                                                        background: 'rgba(15, 23, 42, 0.7)',
+                                                                                        border: '1px solid rgba(239, 68, 68, 0.2)',
+                                                                                    }}
+                                                                                >
+                                                                                    <div style={{ minWidth: 0 }}>
+                                                                                        <div
+                                                                                            style={{
+                                                                                                fontWeight: 800,
+                                                                                                fontSize: '13px',
+                                                                                                color: '#fecaca',
+                                                                                            }}
+                                                                                        >
+                                                                                            {h.codigoHilado}
+                                                                                        </div>
+                                                                                        <div
+                                                                                            style={{
+                                                                                                fontSize: '11px',
+                                                                                                color: '#9ca3af',
+                                                                                            }}
+                                                                                        >
+                                                                                            {h.descripcion}
+                                                                                        </div>
+                                                                                    </div>
+                                                                                    <div
+                                                                                        style={{
+                                                                                            textAlign: 'right',
+                                                                                            flexShrink: 0,
+                                                                                        }}
+                                                                                    >
+                                                                                        <div
+                                                                                            style={{
+                                                                                                fontSize: '12px',
+                                                                                                fontWeight: 700,
+                                                                                                color: '#fca5a5',
+                                                                                            }}
+                                                                                        >
+                                                                                            Retirar
+                                                                                        </div>
+                                                                                        <div
+                                                                                            style={{
+                                                                                                fontSize: '11px',
+                                                                                                color: '#9ca3af',
+                                                                                            }}
+                                                                                        >
+                                                                                            {h.gramosPorDocena.toLocaleString(
+                                                                                                'es-AR',
+                                                                                                { maximumFractionDigits: 1 },
+                                                                                            )}{' '}
+                                                                                            g/doc.
+                                                                                        </div>
+                                                                                    </div>
+                                                                                </div>
+                                                                            ))}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+
+                                                                {/* Columna derecha: QUÉ METER Y CUÁNTO */}
+                                                                <div
+                                                                    style={{
+                                                                        borderRadius: '10px',
+                                                                        padding: '12px',
+                                                                        background: 'rgba(16, 185, 129, 0.07)',
+                                                                        border: '1px solid rgba(16, 185, 129, 0.28)',
+                                                                    }}
+                                                                >
+                                                                    <div
+                                                                        style={{
+                                                                            fontSize: '12px',
+                                                                            fontWeight: 800,
+                                                                            color: '#6ee7b7',
+                                                                            textTransform: 'uppercase',
+                                                                            marginBottom: '8px',
+                                                                            display: 'flex',
+                                                                            justifyContent: 'space-between',
+                                                                            alignItems: 'center',
+                                                                            gap: '8px',
+                                                                            flexWrap: 'wrap',
+                                                                        }}
+                                                                    >
+                                                                        <span>🟢 Meter en Máquina ({m.meter.length})</span>
+                                                                        <span style={{ fontSize: '10px', color: '#9ca3af' }}>
+                                                                            Estimado p/ {c.horasTejidoEntranteDia}h del día
+                                                                        </span>
+                                                                    </div>
+
+                                                                    {m.meter.length === 0 ? (
+                                                                        <div style={{ fontSize: '12px', color: '#9ca3af' }}>
+                                                                            No hay hilados nuevos para subir.
+                                                                        </div>
+                                                                    ) : (
+                                                                        <div
+                                                                            style={{
+                                                                                display: 'flex',
+                                                                                flexDirection: 'column',
+                                                                                gap: '6px',
+                                                                            }}
+                                                                        >
+                                                                            {m.meter.map((h) => (
+                                                                                <div
+                                                                                    key={h.codigoHilado}
+                                                                                    style={{
+                                                                                        display: 'flex',
+                                                                                        justifyContent: 'space-between',
+                                                                                        alignItems: 'center',
+                                                                                        gap: '8px',
+                                                                                        padding: '8px 10px',
+                                                                                        borderRadius: '8px',
+                                                                                        background: 'rgba(15, 23, 42, 0.7)',
+                                                                                        border: '1px solid rgba(16, 185, 129, 0.22)',
+                                                                                    }}
+                                                                                >
+                                                                                    <div style={{ minWidth: 0 }}>
+                                                                                        <div
+                                                                                            style={{
+                                                                                                fontWeight: 800,
+                                                                                                fontSize: '13px',
+                                                                                                color: '#d1fae5',
+                                                                                            }}
+                                                                                        >
+                                                                                            {h.codigoHilado}
+                                                                                        </div>
+                                                                                        <div
+                                                                                            style={{
+                                                                                                fontSize: '11px',
+                                                                                                color: '#9ca3af',
+                                                                                            }}
+                                                                                        >
+                                                                                            {h.descripcion}
+                                                                                        </div>
+                                                                                        {h.posicionesPicking &&
+                                                                                            h.posicionesPicking.length >
+                                                                                                0 && (
+                                                                                                <div
+                                                                                                    style={{
+                                                                                                        fontSize: '11px',
+                                                                                                        color: '#60a5fa',
+                                                                                                        fontWeight: 700,
+                                                                                                        marginTop: '2px',
+                                                                                                    }}
+                                                                                                >
+                                                                                                    📍 Picking:{' '}
+                                                                                                    {h.posicionesPicking
+                                                                                                        .slice(0, 3)
+                                                                                                        .join(', ')}
+                                                                                                </div>
+                                                                                            )}
+                                                                                    </div>
+                                                                                    <div
+                                                                                        style={{
+                                                                                            textAlign: 'right',
+                                                                                            flexShrink: 0,
+                                                                                        }}
+                                                                                    >
+                                                                                        <div
+                                                                                            style={{
+                                                                                                fontSize: '14px',
+                                                                                                fontWeight: 900,
+                                                                                                color: '#fbbf24',
+                                                                                            }}
+                                                                                        >
+                                                                                            {h.conosEstimados} cono
+                                                                                            {h.conosEstimados === 1
+                                                                                                ? ''
+                                                                                                : 's'}
+                                                                                        </div>
+                                                                                        <div
+                                                                                            style={{
+                                                                                                fontSize: '11px',
+                                                                                                color: '#e5e7eb',
+                                                                                                fontWeight: 700,
+                                                                                            }}
+                                                                                        >
+                                                                                            {h.kgDiaEstimado.toLocaleString(
+                                                                                                'es-AR',
+                                                                                                {
+                                                                                                    minimumFractionDigits: 1,
+                                                                                                    maximumFractionDigits: 2,
+                                                                                                },
+                                                                                            )}{' '}
+                                                                                            kg
+                                                                                        </div>
+                                                                                        <div
+                                                                                            style={{
+                                                                                                fontSize: '10px',
+                                                                                                color: '#9ca3af',
+                                                                                            }}
+                                                                                        >
+                                                                                            ({h.gramosPorDocena.toLocaleString(
+                                                                                                'es-AR',
+                                                                                                { maximumFractionDigits: 1 },
+                                                                                            )}{' '}
+                                                                                            g/doc.)
+                                                                                        </div>
+                                                                                    </div>
+                                                                                </div>
+                                                                            ))}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
                                     )}
                                 </>
