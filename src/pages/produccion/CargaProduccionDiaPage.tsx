@@ -156,15 +156,15 @@ export default function CargaProduccionDiaPage() {
     const [uploadError, setUploadError] = useState<string | null>(null);
     const [isDragging, setIsDragging] = useState(false);
 
-    // Estado de minimizado, filtros y expandido para Listado 1 (Hilado)
-    const [isHiladoMinimized, setIsHiladoMinimized] = useState(false);
+    // Estado de minimizado, filtros y expandido para Listado 1 (Hilado) — cerrado por defecto
+    const [isHiladoMinimized, setIsHiladoMinimized] = useState(true);
     const [searchHilado, setSearchHilado] = useState('');
     const [filterTipoHilado, setFilterTipoHilado] = useState<string>('TODOS');
     const [onlyMissingPicking, setOnlyMissingPicking] = useState(false);
     const [expandedHiladoId, setExpandedHiladoId] = useState<string | null>(null);
 
-    // Estado de minimizado, filtros y expandido para Listado 2 (Cambios)
-    const [isCambiosMinimized, setIsCambiosMinimized] = useState(false);
+    // Estado de minimizado, filtros y expandido para Listado 2 (Cambios) — cerrado por defecto
+    const [isCambiosMinimized, setIsCambiosMinimized] = useState(true);
     const [searchCambios, setSearchCambios] = useState('');
     const [filterAreaCambio, setFilterAreaCambio] = useState<string>(() => {
         try {
@@ -176,8 +176,8 @@ export default function CargaProduccionDiaPage() {
     const [sortCambiosBy, setSortCambiosBy] = useState<'MAQUINA' | 'HORA'>('MAQUINA');
     const [expandedCambioId, setExpandedCambioId] = useState<string | null>(null);
 
-    // Estado de minimizado y filtros para Listado 3 (Qué sacar y qué meter por máquina)
-    const [isMovMaquinaMinimized, setIsMovMaquinaMinimized] = useState(false);
+    // Estado de minimizado y filtros para Listado 3 (Qué sacar y qué meter por máquina) — cerrado por defecto
+    const [isMovMaquinaMinimized, setIsMovMaquinaMinimized] = useState(true);
     const [searchMov, setSearchMov] = useState('');
     const [filterAreaMov, setFilterAreaMov] = useState<string>(() => {
         try {

@@ -122,7 +122,6 @@ const navGroups: NavGroup[] = [
             { to: '/produccion/dashboard', label: 'Dashboard', icon: <DashboardOutlined sx={ic} /> },
             // { to: '/produccion/programacion-gantt', label: 'Programación Gantt', icon: <CalendarMonthOutlined sx={ic} /> },
             { to: '/produccion/planificacion', label: 'Carga de Producción del Día', icon: <UploadFileOutlined sx={ic} /> },
-            { to: '/produccion/abastecimiento-hilado', label: 'Abastecimiento de Hilado', icon: <LocalShippingOutlined sx={ic} /> },
             {
                 id: 'produccion-cambios',
                 label: 'Cambios',
