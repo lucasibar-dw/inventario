@@ -7,6 +7,7 @@ export const stockApi = api.injectEndpoints({
             itemId?: string; lotNumber?: string; q?: string; categoria?: string;
             categoryId?: string;
             limit?: number;
+            includeRemitoInfo?: boolean;
         }>({
             query: (f = {}) => {
                 const p = new URLSearchParams();
@@ -134,6 +135,7 @@ export const stockApi = api.injectEndpoints({
 
 export const {
     useGetStockQuery,
+    useLazyGetStockQuery,
     useGetAlertsQuery,
     useGetDashboardComprasQuery,
     useAdjustStockMutation,

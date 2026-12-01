@@ -48,6 +48,7 @@ import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 
 import { 
     useGetStockQuery, 
+    useLazyGetStockQuery,
     useQuickAddStockMutation, 
     useDeleteStockMutation,
     useAdjustStockMutation,
@@ -880,14 +881,31 @@ export default function DashboardDepositoPage() {
     // Modal de exportación de Stock a Excel
     const [exportExcelModal, setExportExcelModal] = useState(false);
     const [exportDepotId, setExportDepotId] = useState<string>('ALL');
+    const [fetchStockForExport, { isFetching: isExportingExcel }] = useLazyGetStockQuery();
 
     const openExportModal = () => {
         setExportDepotId(depotId || (depots.length === 1 ? depots[0].id : 'ALL'));
         setExportExcelModal(true);
     };
 
-    const handleDownloadStockExcel = () => {
-        const pool = globalStock.length > 0 ? globalStock : rawStock;
+    const handleDownloadStockExcel = async () => {
+        let pool: any[] = [];
+        try {
+            pool = await fetchStockForExport(
+                {
+                    depotId: exportDepotId === 'ALL' ? undefined : exportDepotId,
+                    includeRemitoInfo: true,
+                },
+                false
+            ).unwrap();
+        } catch (e: any) {
+            setFeedbackToast({
+                msg: e?.data?.message || 'Error al obtener los datos de stock para exportar.',
+                severity: 'error',
+            });
+            return;
+        }
+
         const allowedDepotIdsSet = new Set(depots.map((d: any) => d.id));
 
         const filteredForExport = pool.filter((entry: any) => {
@@ -941,6 +959,8 @@ export default function DashboardDepositoPage() {
                 'Material': item.descripcion || '—',
                 'Categoría': categoryName,
                 'Partida / Lote': lotNum,
+                'Nro. Remito': entry.remitoNumero || '—',
+                'Visible en Importaciones': entry.visibleEnImportaciones ? 'Sí' : 'No',
                 'Proveedor': supplierName,
                 'Cantidad Principal': Number(qtyP.toFixed(2)),
                 'Unidad Principal': item.unidadPrincipal || 'kg',
@@ -2734,7 +2754,8 @@ export default function DashboardDepositoPage() {
                     </Button>
                     <Button
                         variant="contained"
-                        startIcon={<FileDownloadOutlinedIcon />}
+                        disabled={isExportingExcel}
+                        startIcon={isExportingExcel ? <CircularProgress size={16} color="inherit" /> : <FileDownloadOutlinedIcon />}
                         onClick={handleDownloadStockExcel}
                         sx={{
                             bgcolor: colors.primary,
@@ -2745,7 +2766,7 @@ export default function DashboardDepositoPage() {
                             '&:hover': { bgcolor: '#d97706' },
                         }}
                     >
-                        Descargar Excel
+                        {isExportingExcel ? 'Descargando...' : 'Descargar Excel'}
                     </Button>
                 </Box>
             </Dialog>
