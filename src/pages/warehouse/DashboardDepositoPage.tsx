@@ -143,6 +143,18 @@ const getLocalDateString = () => {
 const isPickingPosition = (entry: any): boolean =>
     String(entry?.posicion?.categoria || '').trim().toUpperCase() === 'PICKING';
 
+const NON_STORAGE_CATEGORIES = new Set(['INPUT', 'ENTRADA', 'PASILLO', 'CUARENTENA', 'DEVOLUCION_LINEA']);
+
+const isUsableEmptyPosition = (p: any): boolean => {
+    if (!p || p.activo !== true) return false;
+    if (p.meta?.system) return false;
+    const code = String(p.codigo || '').trim();
+    if (!code || code === '--' || code.toUpperCase() === 'ENTRADA') return false;
+    const cat = String(p.categoria || '').trim().toUpperCase();
+    if (NON_STORAGE_CATEGORIES.has(cat)) return false;
+    return true;
+};
+
 const getBatchSortDate = (entry: any): string =>
     entry?.batch?.createdAt || entry?.batch?.productionDate || '9999-12-31';
 
@@ -744,7 +756,7 @@ export default function DashboardDepositoPage() {
 
     const emptyPositionsSuggested = useMemo(() => {
         if (!destPositions.length) return [];
-        return destPositions.filter((p: any) => !p.isOccupied).slice(0, 4);
+        return destPositions.filter((p: any) => !p.isOccupied && isUsableEmptyPosition(p)).slice(0, 4);
     }, [destPositions]);
 
     const originStockItems = useMemo(() => {
@@ -883,17 +895,21 @@ export default function DashboardDepositoPage() {
         }
     };
 
-    // Posiciones vacías del depósito actual
+    // Posiciones vacías del depósito actual (solo activas y operables para guardado)
     const emptyPositions = useMemo(() => {
         if (!depotId) return [];
-        const allDepotPositions = (depots.find((d: any) => d.id === depotId)?.positions || []).filter((p: any) => p.activo);
+        const allDepotPositions = (depots.find((d: any) => d.id === depotId)?.positions || []).filter(isUsableEmptyPosition);
         const occupiedPositionIds = new Set(
             rawStock
                 .filter((e: any) => Number(e.qtyPrincipal) > 0)
                 .map((e: any) => e.posicionId)
                 .filter(Boolean),
         );
-        return allDepotPositions.filter((p: any) => !occupiedPositionIds.has(p.id));
+        return allDepotPositions
+            .filter((p: any) => !occupiedPositionIds.has(p.id))
+            .sort((a: any, b: any) =>
+                String(a.codigo || '').localeCompare(String(b.codigo || ''), 'es', { numeric: true }),
+            );
     }, [depotId, depots, rawStock]);
 
     useEffect(() => {
