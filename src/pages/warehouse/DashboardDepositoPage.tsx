@@ -1,10 +1,10 @@
-import { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import * as XLSX from 'xlsx';
-import { 
-    Box, 
-    Typography, 
-    IconButton, 
-    TextField, 
+import {
+    Box,
+    Typography,
+    IconButton,
+    TextField,
     Button,
     Drawer,
     Dialog,
@@ -38,18 +38,21 @@ import ViewListIcon from '@mui/icons-material/ViewList';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import FlashOnIcon from '@mui/icons-material/FlashOn';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
-import VisibilityIcon from '@mui/icons-material/Visibility';
-import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import EditIcon from '@mui/icons-material/Edit';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
+import CommentOutlinedIcon from '@mui/icons-material/CommentOutlined';
+import LabelOutlinedIcon from '@mui/icons-material/LabelOutlined';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
+import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 
-import { 
-    useGetStockQuery, 
+import {
+    useGetStockQuery,
     useLazyGetStockQuery,
-    useQuickAddStockMutation, 
+    useQuickAddStockMutation,
     useDeleteStockMutation,
     useAdjustStockMutation,
     useReassignBatchMutation,
@@ -74,18 +77,50 @@ import { useIsMobile } from '../../shared/ui';
 import { PaginationControls, useClientPagination } from '../../shared/pagination';
 import { createSmartFilterOptions, getItemSearchFields } from '../../shared/utils/search';
 
-// Sistema de colores consistente
-const colors = {
-    primary: '#f59e0b', // Amber para llamadas a la acción
-    bg: 'var(--bg-primary, #0f1117)',
-    cardBg: 'var(--bg-hover-row, rgba(255,255,255,0.03))',
-    border: 'rgba(255, 255, 255, 0.08)',
+// Paleta moderna basada en variables CSS (soporte total Dark + Light)
+const themeTokens = {
+    accent: '#6366f1',
+    accentHover: '#4f46e5',
+    accentSoft: 'rgba(99, 102, 241, 0.14)',
+    accentBorder: 'rgba(99, 102, 241, 0.3)',
+    bgPrimary: 'var(--bg-primary, #0f1117)',
+    bgSecondary: 'var(--bg-secondary, #1a1d2e)',
+    bgTertiary: 'var(--bg-tertiary, #141622)',
+    bgHover: 'var(--bg-hover-row, rgba(255,255,255,0.03))',
+    border: 'var(--border-color, #2a2d3e)',
+    borderStrong: 'var(--border-secondary, #374151)',
     text: 'var(--text-primary, #f3f4f6)',
-    textDim: 'var(--text-muted, #9ca3af)',
+    textSecondary: 'var(--text-secondary, #d1d5db)',
+    textMuted: 'var(--text-muted, #9ca3af)',
+    textAccent: 'var(--text-accent, #a5b4fc)',
+    picking: '#10b981',
+    pickingSoft: 'rgba(16, 185, 129, 0.14)',
+    pickingBorder: 'rgba(16, 185, 129, 0.35)',
+    fifo: '#f59e0b',
+    fifoSoft: 'rgba(245, 158, 11, 0.14)',
+    fifoBorder: 'rgba(245, 158, 11, 0.35)',
+    move: '#3b82f6',
+    moveHover: '#2563eb',
+    moveSoft: 'rgba(59, 130, 246, 0.14)',
+    moveBorder: 'rgba(59, 130, 246, 0.32)',
     danger: '#ef4444',
-    success: '#10b981',
-    info: '#38bdf8',
-    inputBg: 'var(--bg-action-btn, rgba(255,255,255,0.05))'
+    dangerSoft: 'rgba(239, 68, 68, 0.12)',
+    dangerBorder: 'rgba(239, 68, 68, 0.3)',
+};
+
+const fieldSx = {
+    '& .MuiInputLabel-root': { color: themeTokens.textMuted, fontSize: '0.82rem' },
+    '& .MuiInputLabel-root.Mui-focused': { color: themeTokens.accent },
+    '& .MuiOutlinedInput-root': {
+        bgcolor: themeTokens.bgPrimary,
+        color: themeTokens.text,
+        borderRadius: 2,
+        fontSize: '0.86rem',
+        '& fieldset': { borderColor: themeTokens.border },
+        '&:hover fieldset': { borderColor: themeTokens.borderStrong },
+        '&.Mui-focused fieldset': { borderColor: themeTokens.accent },
+    },
+    '& .MuiFormHelperText-root': { color: themeTokens.textMuted, fontSize: '0.7rem' },
 };
 
 const normalizeText = (text: string) =>
@@ -102,6 +137,17 @@ const getLocalDateString = () => {
     return local.toISOString().split('T')[0];
 };
 
+const isPickingPosition = (entry: any): boolean =>
+    String(entry?.posicion?.categoria || '').trim().toUpperCase() === 'PICKING';
+
+const getBatchSortDate = (entry: any): string =>
+    entry?.batch?.createdAt || entry?.batch?.productionDate || '9999-12-31';
+
+const formatUnitLabel = (unit?: string | null, fallback = 'un') => {
+    const clean = (unit || '').trim();
+    return clean || fallback;
+};
+
 interface DebouncedSearchInputProps {
     value: string;
     onChange: (val: string) => void;
@@ -115,7 +161,7 @@ interface DebouncedSearchInputProps {
 
 function DebouncedSearchInput({ value, onChange, delay = 250, ...props }: DebouncedSearchInputProps) {
     const [localVal, setLocalVal] = useState(value);
-    
+
     useEffect(() => {
         setLocalVal(value);
     }, [value]);
@@ -136,13 +182,15 @@ function DebouncedSearchInput({ value, onChange, delay = 250, ...props }: Deboun
     );
 }
 
+type SortOption = 'stock_desc' | 'stock_asc' | 'desc_asc' | 'code_asc';
+
 export default function DashboardDepositoPage() {
     const user = useSelector(selectCurrentUser);
     const allowedDepots = useSelector(selectAllowedDepots);
     const isAdmin = user?.role?.toUpperCase() === 'ADMIN';
     const isMobile = useIsMobile();
 
-    // Vista Grilla vs Lista (Por defecto 'list' para consola operativa de depósito)
+    // Vista Grilla vs Lista (Por defecto 'list')
     const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
         return (sessionStorage.getItem('stockViewMode') as 'grid' | 'list') || 'list';
     });
@@ -153,6 +201,11 @@ export default function DashboardDepositoPage() {
 
     const [depotId, setDepotId] = useState<string>(() => sessionStorage.getItem('selectedDepotId') || '');
     const [searchTerm, setSearchTerm] = useState<string>('');
+    const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+    const [onlyPicking, setOnlyPicking] = useState<boolean>(false);
+    const [onlyLowStock, setOnlyLowStock] = useState<boolean>(false);
+    const [sortBy, setSortBy] = useState<SortOption>('stock_desc');
+
     const [deletingKeys, setDeletingKeys] = useState<string[]>([]);
     const [detailGroupId, setDetailGroupId] = useState<string | null>(null);
     const [expandedItemIds, setExpandedItemIds] = useState<Record<string, boolean>>({});
@@ -160,18 +213,18 @@ export default function DashboardDepositoPage() {
     const [editItemTarget, setEditItemTarget] = useState<any | null>(null);
 
     const [searchParams, setSearchParams] = useSearchParams();
-    
+
     useEffect(() => {
         if (depotId) sessionStorage.setItem('selectedDepotId', depotId);
+        setSelectedCategory('ALL');
+        setExpandedItemIds({});
     }, [depotId]);
 
-    // Búsqueda desde URL
     useEffect(() => {
         const q = searchParams.get('q');
         if (q) setSearchTerm(q);
     }, [searchParams]);
 
-    // Quick Add desde URL
     useEffect(() => {
         if (searchParams.get('qa') === '1') {
             setQuickAddModal(true);
@@ -196,6 +249,18 @@ export default function DashboardDepositoPage() {
 
     const { data: rawItems = [] } = useGetItemsQuery({});
     const items = useMemo(() => rawItems.filter((it: any) => it.activo !== false), [rawItems]);
+    const itemsById = useMemo(() => {
+        const map = new Map<string, any>();
+        items.forEach((it: any) => map.set(it.id, it));
+        return map;
+    }, [items]);
+
+    const openEditMaterial = (itemFromStock: any) => {
+        if (!itemFromStock) return;
+        const fullItem = itemsById.get(itemFromStock.id) || itemFromStock;
+        setEditItemTarget(fullItem);
+    };
+
     const { data: rawPartners = [] } = useGetPartnersQuery({});
     const partners = useMemo(() => rawPartners.filter((p: any) => p.activo !== false), [rawPartners]);
     useGetItemCategoriesQuery(depotId || '', { skip: !depotId });
@@ -242,21 +307,21 @@ export default function DashboardDepositoPage() {
     const [moveEntry, setMoveEntry] = useState<any>(null);
     const [moveDestDepot, setMoveDestDepot] = useState<string>('');
     const [moveDestPos, setMoveDestPos] = useState<string>('');
-    const [moveItemsState, setMoveItemsState] = useState<Record<string, { selected: boolean; kilos: string; cajas: string; isManualKilos: boolean }>>({});
+    const [moveItemsState, setMoveItemsState] = useState<
+        Record<string, { selected: boolean; kilos: string; cajas: string; isManualKilos: boolean }>
+    >({});
     const [feedbackToast, setFeedbackToast] = useState<{ msg: string; severity: 'success' | 'info' | 'error' } | null>(null);
 
-    // Exclusión dinámica de materiales de los cómputos de métricas (ojito)
-    const [excludedItemIds, setExcludedItemIds] = useState<Record<string, boolean>>({});
+    // Consulta de stock del depósito seleccionado
+    const { data: rawStock = [], isLoading } = useGetStockQuery(
+        { depotId: depotId || undefined },
+        { skip: !depotId },
+    );
 
-    const toggleItemInclusion = (e: React.MouseEvent, itemId: string) => {
-        e.stopPropagation();
-        setExcludedItemIds(prev => ({
-            ...prev,
-            [itemId]: !prev[itemId]
-        }));
-    };
+    // Consulta de stock global SOLO cuando se abre el modal de Mover (ahorra tráfico en carga inicial)
+    const { data: globalStock = [] } = useGetStockQuery({}, { skip: !moveModal });
 
-    const getKilosPorCajaRatio = (entry: any) => {
+    const getConversionRatio = (entry: any) => {
         if (!entry) return null;
         const itemKpc = entry.batch?.item?.kilosPorCaja;
         if (itemKpc != null && Number(itemKpc) > 0) return Number(itemKpc);
@@ -270,60 +335,60 @@ export default function DashboardDepositoPage() {
         const cajasNum = parseFloat(valStr.replace(',', '.'));
         const maxSec = Number(entry.qtySecundaria || 0);
         const maxPrinc = Number(entry.qtyPrincipal || 0);
-        const ratio = getKilosPorCajaRatio(entry);
+        const ratio = getConversionRatio(entry);
 
-        let calculatedKilos = moveItemsState[entry.id]?.kilos || '';
+        let calculatedPrinc = moveItemsState[entry.id]?.kilos || '';
 
         if (!isNaN(cajasNum) && cajasNum > 0) {
             if (maxSec > 0 && Math.abs(cajasNum - maxSec) < 0.001) {
-                calculatedKilos = String(maxPrinc);
+                calculatedPrinc = String(maxPrinc);
             } else if (ratio != null) {
                 const calculated = Math.round(cajasNum * ratio * 100) / 100;
                 const capped = maxPrinc > 0 ? Math.min(calculated, maxPrinc) : calculated;
-                calculatedKilos = String(capped);
+                calculatedPrinc = String(capped);
             }
         } else if (!valStr.trim() && !moveItemsState[entry.id]?.isManualKilos) {
-            calculatedKilos = '';
+            calculatedPrinc = '';
         }
 
-        setMoveItemsState(prev => ({
+        setMoveItemsState((prev) => ({
             ...prev,
             [entry.id]: {
                 ...prev[entry.id],
                 cajas: valStr,
-                kilos: calculatedKilos,
-                isManualKilos: false
-            }
+                kilos: calculatedPrinc,
+                isManualKilos: false,
+            },
         }));
     };
 
     const handleLineKilosChange = (entryId: string, valStr: string) => {
-        setMoveItemsState(prev => ({
+        setMoveItemsState((prev) => ({
             ...prev,
             [entryId]: {
                 ...prev[entryId],
                 kilos: valStr,
-                isManualKilos: true
-            }
+                isManualKilos: true,
+            },
         }));
     };
 
     const handleLineToggle = (entryId: string) => {
-        setMoveItemsState(prev => {
+        setMoveItemsState((prev) => {
             const current = prev[entryId];
             const willBeSelected = !current?.selected;
             const originItem = originStockItems.find((s: any) => s.id === entryId);
-            const defaultKilos = originItem ? String(originItem.qtyPrincipal || 0) : '0';
-            const defaultCajas = originItem && originItem.qtySecundaria ? String(originItem.qtySecundaria) : '';
+            const defaultPrinc = originItem ? String(originItem.qtyPrincipal || 0) : '0';
+            const defaultSec = originItem && originItem.qtySecundaria ? String(originItem.qtySecundaria) : '';
 
             return {
                 ...prev,
                 [entryId]: {
                     ...current,
                     selected: willBeSelected,
-                    kilos: willBeSelected && (!current?.kilos || current.kilos === '0') ? defaultKilos : (current?.kilos || defaultKilos),
-                    cajas: willBeSelected && !current?.cajas ? defaultCajas : (current?.cajas || defaultCajas),
-                }
+                    kilos: willBeSelected && (!current?.kilos || current.kilos === '0') ? defaultPrinc : current?.kilos || defaultPrinc,
+                    cajas: willBeSelected && !current?.cajas ? defaultSec : current?.cajas || defaultSec,
+                },
             };
         });
     };
@@ -335,7 +400,7 @@ export default function DashboardDepositoPage() {
                 selected: selectAll,
                 kilos: selectAll ? String(item.qtyPrincipal || 0) : '0',
                 cajas: selectAll ? (item.qtySecundaria ? String(item.qtySecundaria) : '') : '',
-                isManualKilos: false
+                isManualKilos: false,
             };
         });
         setMoveItemsState(next);
@@ -348,7 +413,7 @@ export default function DashboardDepositoPage() {
         setMoveDestPos('');
 
         const pool = globalStock.length > 0 ? globalStock : rawStock;
-        const positionItems = entry.posicionId 
+        const positionItems = entry.posicionId
             ? pool.filter((s: any) => s.posicionId === entry.posicionId && Number(s.qtyPrincipal) > 0)
             : [entry];
         const itemsToInit = positionItems.length > 0 ? positionItems : [entry];
@@ -356,30 +421,28 @@ export default function DashboardDepositoPage() {
         const initialMap: Record<string, { selected: boolean; kilos: string; cajas: string; isManualKilos: boolean }> = {};
         itemsToInit.forEach((item: any) => {
             const isTarget = item.id === entry.id;
-            // Por defecto, si tiene cajas, seleccionamos 1 caja o el total si tiene 1 sola
-            const totalCajas = Number(item.qtySecundaria || 0);
-            const totalKilos = Number(item.qtyPrincipal || 0);
-            let defaultCajas = '';
-            let defaultKilos = String(totalKilos);
+            const totalSec = Number(item.qtySecundaria || 0);
+            const totalPrinc = Number(item.qtyPrincipal || 0);
+            let defaultSec = '';
+            let defaultPrinc = String(totalPrinc);
 
-            if (totalCajas > 0) {
-                // Si es el target, default a 1 caja si hay varias, o todas si hay 1
-                defaultCajas = totalCajas > 1 ? '1' : String(totalCajas);
-                const ratio = getKilosPorCajaRatio(item);
+            if (totalSec > 0) {
+                defaultSec = totalSec > 1 ? '1' : String(totalSec);
+                const ratio = getConversionRatio(item);
                 if (ratio != null) {
-                    defaultKilos = String(Math.min(totalKilos, Math.round(Number(defaultCajas) * ratio * 100) / 100));
-                } else if (totalCajas === 1) {
-                    defaultKilos = String(totalKilos);
+                    defaultPrinc = String(Math.min(totalPrinc, Math.round(Number(defaultSec) * ratio * 100) / 100));
+                } else if (totalSec === 1) {
+                    defaultPrinc = String(totalPrinc);
                 } else {
-                    defaultKilos = String(Math.round((totalKilos / totalCajas) * 100) / 100);
+                    defaultPrinc = String(Math.round((totalPrinc / totalSec) * 100) / 100);
                 }
             }
 
             initialMap[item.id] = {
                 selected: isTarget,
-                kilos: isTarget ? defaultKilos : String(totalKilos),
-                cajas: isTarget ? defaultCajas : (item.qtySecundaria ? String(item.qtySecundaria) : ''),
-                isManualKilos: false
+                kilos: isTarget ? defaultPrinc : String(totalPrinc),
+                cajas: isTarget ? defaultSec : item.qtySecundaria ? String(item.qtySecundaria) : '',
+                isManualKilos: false,
             };
         });
         setMoveItemsState(initialMap);
@@ -397,10 +460,15 @@ export default function DashboardDepositoPage() {
     const [despachoFecha, setDespachoFecha] = useState(getLocalDateString());
     const [despachoSaving, setDespachoSaving] = useState(false);
 
-    const clientOptions = useMemo(() => [
-        ...(isAdmin ? [{ value: '__new__', label: '+ Nuevo cliente', taxId: '' }] : []),
-        ...partners.filter((p: any) => p.type === 'CLIENT' || p.type === 'BOTH').map((p: any) => ({ value: p.id, label: p.name, taxId: p.taxId || '' }))
-    ], [partners, isAdmin]);
+    const clientOptions = useMemo(
+        () => [
+            ...(isAdmin ? [{ value: '__new__', label: '+ Nuevo cliente', taxId: '' }] : []),
+            ...partners
+                .filter((p: any) => p.type === 'CLIENT' || p.type === 'BOTH')
+                .map((p: any) => ({ value: p.id, label: p.name, taxId: p.taxId || '' })),
+        ],
+        [partners, isAdmin],
+    );
 
     const openDespacho = (entry: any) => {
         setDespachoEntry(entry);
@@ -420,7 +488,7 @@ export default function DashboardDepositoPage() {
         const secNum = parseFloat(valStr.replace(',', '.'));
         const maxSec = Number(despachoEntry.qtySecundaria || 0);
         const maxPrinc = Number(despachoEntry.qtyPrincipal || 0);
-        const ratio = getKilosPorCajaRatio(despachoEntry);
+        const ratio = getConversionRatio(despachoEntry);
 
         if (!isNaN(secNum) && secNum > 0) {
             if (maxSec > 0 && Math.abs(secNum - maxSec) < 0.001 && maxPrinc > 0) {
@@ -436,7 +504,10 @@ export default function DashboardDepositoPage() {
 
     const handleDespachoSubmit = async () => {
         if (!despachoEntry || !despachoQty) return;
-        if (!despachoClient && !despachoClientName) { alert('Seleccioná un cliente'); return; }
+        if (!despachoClient && !despachoClientName) {
+            alert('Seleccioná un cliente');
+            return;
+        }
         setDespachoSaving(true);
         try {
             const result = await despachoDirecto({
@@ -450,7 +521,7 @@ export default function DashboardDepositoPage() {
                 qtyPrincipal: Number(despachoQty),
                 qtySecundaria: despachoQtySec ? Number(despachoQtySec) : undefined,
             }).unwrap();
-            setFeedbackToast({ msg: `✅ Despachado con éxito. Remito: ${result.numero}`, severity: 'success' });
+            setFeedbackToast({ msg: `Despachado con éxito. Remito: ${result.numero}`, severity: 'success' });
             setDespachoModal(false);
         } catch (e: any) {
             alert(e?.data?.message || 'Error al despachar');
@@ -459,7 +530,6 @@ export default function DashboardDepositoPage() {
         }
     };
 
-    // Ajuste de stock tipado (llamado desde AdjustStockDialog)
     const handleConfirmAdjustQty = async (entry: any, newPrincipal: number, newSecundaria: number | null) => {
         const currentP = Number(entry.qtyPrincipal || 0);
         const currentS = Number(entry.qtySecundaria || 0);
@@ -477,20 +547,23 @@ export default function DashboardDepositoPage() {
                 qtyPrincipal: diffP,
                 qtySecundaria: diffS,
                 fecha: new Date().toISOString(),
-                observaciones: `Ajuste manual: ${currentP} → ${newPrincipal} ${entry.batch.item.unidadPrincipal || 'kg'}`,
+                observaciones: `Ajuste manual: ${currentP} → ${newPrincipal} ${formatUnitLabel(entry.batch.item.unidadPrincipal, 'kg')}`,
             }).unwrap();
-            setFeedbackToast({ msg: '✅ Stock ajustado correctamente', severity: 'success' });
+            setFeedbackToast({ msg: 'Stock ajustado correctamente', severity: 'success' });
         } catch (e: any) {
             alert(e?.data?.message || 'Error al ajustar stock');
             throw e;
         }
     };
 
-    // Reasignación de lote (llamado desde EditLotDialog)
     const handleConfirmReassignBatch = async (entry: any, newLotNumber: string) => {
         const entryDepotId = entry.depositoId || depotId;
         try {
-            const result = await checkBatch({ itemId: entry.batch.item.id, lotNumber: newLotNumber, supplierId: entry.batch.supplier?.id }).unwrap();
+            const result = await checkBatch({
+                itemId: entry.batch.item.id,
+                lotNumber: newLotNumber,
+                supplierId: entry.batch.supplier?.id,
+            }).unwrap();
             if (result.exists) {
                 if (!window.confirm(`La partida "${newLotNumber}" ya existe. ¿Querés fusionar el stock con esa partida?`)) return;
             } else {
@@ -504,7 +577,7 @@ export default function DashboardDepositoPage() {
                 newLotNumber: newLotNumber.trim(),
                 fecha: new Date().toISOString(),
             }).unwrap();
-            setFeedbackToast({ msg: `✅ Partida reasignada a "${newLotNumber}"`, severity: 'success' });
+            setFeedbackToast({ msg: `Partida reasignada a "${newLotNumber}"`, severity: 'success' });
         } catch (e: any) {
             alert(e?.data?.message || 'Error al reasignar partida');
             throw e;
@@ -515,10 +588,10 @@ export default function DashboardDepositoPage() {
         setObsSaving(true);
         try {
             await updateBatchObservations({ id: obsModal.batchId, observaciones: obsModal.text }).unwrap();
-            setFeedbackToast({ msg: '✅ Observación guardada', severity: 'success' });
+            setFeedbackToast({ msg: 'Observación guardada', severity: 'success' });
             setObsModal({ open: false, batchId: '', text: '' });
-        } catch (e: any) { 
-            alert(e?.data?.message || 'Error al guardar observación'); 
+        } catch (e: any) {
+            alert(e?.data?.message || 'Error al guardar observación');
         } finally {
             setObsSaving(false);
         }
@@ -555,53 +628,60 @@ export default function DashboardDepositoPage() {
         }
         try {
             await quickAddStock({
-                depositoId: qaDepot, posicionId: qaPosition, itemId: qaItem, supplierId: qaSupplier,
-                lotNumber: qaLot, qtyPrincipal: Number(qaPrincipal), qtySecundaria: qaSecundaria ? Number(qaSecundaria) : undefined,
-                fecha: new Date().toISOString()
+                depositoId: qaDepot,
+                posicionId: qaPosition,
+                itemId: qaItem,
+                supplierId: qaSupplier,
+                lotNumber: qaLot,
+                qtyPrincipal: Number(qaPrincipal),
+                qtySecundaria: qaSecundaria ? Number(qaSecundaria) : undefined,
+                fecha: new Date().toISOString(),
             }).unwrap();
-            setFeedbackToast({ msg: '✅ Stock cargado correctamente', severity: 'success' });
+            setFeedbackToast({ msg: 'Stock cargado correctamente', severity: 'success' });
             setQuickAddModal(false);
-            setQaItem(''); setQaLot(''); setQaPrincipal(''); setQaSecundaria('');
-        } catch (e: any) { alert(e?.data?.message || 'Error en adición rápida'); }
+            setQaItem('');
+            setQaLot('');
+            setQaPrincipal('');
+            setQaSecundaria('');
+        } catch (e: any) {
+            alert(e?.data?.message || 'Error en adición rápida');
+        }
     };
 
     const getEntryKey = (entry: any) => `${entry.depositoId || depotId}-${entry.posicionId}-${entry.batch.item.id}-${entry.lotId}`;
 
     const handleDeleteLine = async (entry: any) => {
-        if (!window.confirm(`¿Eliminar esta línea de stock (${entry.qtyPrincipal} ${entry.batch.item.unidadPrincipal})?`)) return;
+        if (
+            !window.confirm(
+                `¿Eliminar esta línea de stock (${entry.qtyPrincipal} ${formatUnitLabel(entry.batch.item.unidadPrincipal, 'kg')})?`,
+            )
+        )
+            return;
         const key = getEntryKey(entry);
-        setDeletingKeys(prev => [...prev, key]);
+        setDeletingKeys((prev) => [...prev, key]);
         try {
             await deleteStock({
                 depositoId: entry.depositoId || depotId,
                 posicionId: entry.posicionId,
                 itemId: entry.batch.item.id,
                 lotId: entry.lotId,
-                fecha: new Date().toISOString()
+                fecha: new Date().toISOString(),
             }).unwrap();
             setFeedbackToast({ msg: 'Registro de stock eliminado', severity: 'info' });
-        } catch (e: any) { 
-            alert(e?.data?.message || 'Error al eliminar línea de stock'); 
-            setDeletingKeys(prev => prev.filter(k => k !== key));
+        } catch (e: any) {
+            alert(e?.data?.message || 'Error al eliminar línea de stock');
+            setDeletingKeys((prev) => prev.filter((k) => k !== key));
         }
     };
-
-    // Consulta de stock del depósito seleccionado (para la tabla principal)
-    const { data: rawStock = [], isLoading } = useGetStockQuery({ 
-        depotId: depotId || undefined
-    }, { skip: !depotId });
-
-    // Consulta de stock global (sin filtro de depósito) para saber con certeza total la ocupación de cualquier posición de destino
-    const { data: globalStock = [] } = useGetStockQuery({});
 
     const destPositions = useMemo(() => {
         if (!moveDestDepot) return [];
         const targetDepot = depots.find((d: any) => d.id === moveDestDepot);
         if (!targetDepot || !targetDepot.positions) return [];
-        
-        // Mapear ocupación usando globalStock
+
+        const pool = globalStock.length > 0 ? globalStock : rawStock;
         const stockByPos: Record<string, any[]> = {};
-        globalStock.forEach((s: any) => {
+        pool.forEach((s: any) => {
             if (s.posicionId && Number(s.qtyPrincipal) > 0) {
                 if (!stockByPos[s.posicionId]) stockByPos[s.posicionId] = [];
                 stockByPos[s.posicionId].push(s);
@@ -613,28 +693,34 @@ export default function DashboardDepositoPage() {
             .map((p: any) => {
                 const currentStock = stockByPos[p.id] || [];
                 const isOccupied = currentStock.length > 0;
-                
+                const isPicking = String(p.categoria || '').trim().toUpperCase() === 'PICKING';
+
                 let contentsSummary = '';
                 if (isOccupied) {
-                    contentsSummary = currentStock.map((s: any) => {
-                        const itemCode = s.batch?.item?.codigoInterno || '';
-                        const itemDesc = s.batch?.item?.descripcion || '';
-                        const lote = s.batch?.lotNumber ? `(L:${s.batch.lotNumber})` : '';
-                        const kg = `${Number(s.qtyPrincipal).toFixed(1)} ${s.batch?.item?.unidadPrincipal || 'kg'}`;
-                        const un = s.qtySecundaria ? ` / ${s.qtySecundaria} ${s.batch?.item?.unidadSecundaria || 'un'}` : '';
-                        return `${itemCode ? `[${itemCode}] ` : ''}${itemDesc} ${lote} - ${kg}${un}`;
-                    }).join(' | ');
+                    contentsSummary = currentStock
+                        .map((s: any) => {
+                            const itemCode = s.batch?.item?.codigoInterno || '';
+                            const itemDesc = s.batch?.item?.descripcion || '';
+                            const lote = s.batch?.lotNumber ? `(L:${s.batch.lotNumber})` : '';
+                            const princ = `${Number(s.qtyPrincipal).toFixed(1)} ${formatUnitLabel(s.batch?.item?.unidadPrincipal, 'kg')}`;
+                            const sec = s.qtySecundaria
+                                ? ` / ${s.qtySecundaria} ${formatUnitLabel(s.batch?.item?.unidadSecundaria, 'un')}`
+                                : '';
+                            return `${itemCode ? `[${itemCode}] ` : ''}${itemDesc} ${lote} - ${princ}${sec}`;
+                        })
+                        .join(' | ');
                 }
 
                 return {
                     ...p,
                     isOccupied,
+                    isPicking,
                     currentStock,
                     contentsSummary,
-                    label: `${p.codigo} ${isOccupied ? `— [Ocupada: ${contentsSummary}]` : '— [Vacía]'}`
+                    label: `${p.codigo} ${isOccupied ? `— [Ocupada: ${contentsSummary}]` : '— [Vacía]'}`,
                 };
             });
-    }, [depots, moveDestDepot, moveEntry, globalStock]);
+    }, [depots, moveDestDepot, moveEntry, globalStock, rawStock]);
 
     const selectedDestPosData = useMemo(() => {
         if (!moveDestPos) return null;
@@ -644,10 +730,13 @@ export default function DashboardDepositoPage() {
     const sameItemPositions = useMemo(() => {
         if (!moveEntry || !destPositions.length) return [];
         const itemId = moveEntry.batch?.item?.id || moveEntry.itemId;
-        return destPositions.filter((p: any) => 
-            p.id !== moveEntry.posicionId && 
-            p.currentStock?.some((s: any) => (s.batch?.item?.id || s.itemId) === itemId)
-        ).slice(0, 4);
+        return destPositions
+            .filter(
+                (p: any) =>
+                    p.id !== moveEntry.posicionId &&
+                    p.currentStock?.some((s: any) => (s.batch?.item?.id || s.itemId) === itemId),
+            )
+            .slice(0, 4);
     }, [moveEntry, destPositions]);
 
     const emptyPositionsSuggested = useMemo(() => {
@@ -655,7 +744,6 @@ export default function DashboardDepositoPage() {
         return destPositions.filter((p: any) => !p.isOccupied).slice(0, 4);
     }, [destPositions]);
 
-    // Ítems presentes en la posición de origen del movimiento
     const originStockItems = useMemo(() => {
         if (!moveEntry) return [];
         if (!moveEntry.posicionId) return [moveEntry];
@@ -664,7 +752,6 @@ export default function DashboardDepositoPage() {
         return found.length > 0 ? found : [moveEntry];
     }, [globalStock, rawStock, moveEntry]);
 
-    // Ítems presentes en la posición de destino seleccionada (para ver qué contiene)
     const selectedDestStock = useMemo(() => {
         if (!moveDestPos) return [];
         const pool = globalStock.length > 0 ? globalStock : rawStock;
@@ -672,34 +759,39 @@ export default function DashboardDepositoPage() {
     }, [globalStock, rawStock, moveDestPos]);
 
     const selectedLinesToMove = useMemo(() => {
-        return originStockItems.filter((entry: any) => {
-            const state = moveItemsState[entry.id];
-            if (!state?.selected) return false;
-            const kilos = parseFloat(String(state.kilos).replace(',', '.'));
-            return !isNaN(kilos) && kilos > 0;
-        }).map((entry: any) => {
-            const state = moveItemsState[entry.id];
-            const kilos = parseFloat(String(state.kilos).replace(',', '.'));
-            const cajas = state.cajas ? parseFloat(String(state.cajas).replace(',', '.')) : null;
-            return {
-                entry,
-                kilos,
-                cajas: cajas !== null && !isNaN(cajas) ? cajas : null
-            };
-        });
+        return originStockItems
+            .filter((entry: any) => {
+                const state = moveItemsState[entry.id];
+                if (!state?.selected) return false;
+                const qty = parseFloat(String(state.kilos).replace(',', '.'));
+                return !isNaN(qty) && qty > 0;
+            })
+            .map((entry: any) => {
+                const state = moveItemsState[entry.id];
+                const kilos = parseFloat(String(state.kilos).replace(',', '.'));
+                const cajas = state.cajas ? parseFloat(String(state.cajas).replace(',', '.')) : null;
+                return {
+                    entry,
+                    kilos,
+                    cajas: cajas !== null && !isNaN(cajas) ? cajas : null,
+                };
+            });
     }, [originStockItems, moveItemsState]);
 
-    const totalKilosToMove = useMemo(() => {
-        return selectedLinesToMove.reduce((acc, curr) => acc + curr.kilos, 0);
-    }, [selectedLinesToMove]);
+    const totalKilosToMove = useMemo(
+        () => selectedLinesToMove.reduce((acc, curr) => acc + curr.kilos, 0),
+        [selectedLinesToMove],
+    );
 
-    const totalCajasToMove = useMemo(() => {
-        return selectedLinesToMove.reduce((acc, curr) => acc + (curr.cajas || 0), 0);
-    }, [selectedLinesToMove]);
+    const totalCajasToMove = useMemo(
+        () => selectedLinesToMove.reduce((acc, curr) => acc + (curr.cajas || 0), 0),
+        [selectedLinesToMove],
+    );
 
-    const allLinesSelected = useMemo(() => {
-        return originStockItems.length > 0 && originStockItems.every((item: any) => !!moveItemsState[item.id]?.selected);
-    }, [originStockItems, moveItemsState]);
+    const allLinesSelected = useMemo(
+        () => originStockItems.length > 0 && originStockItems.every((item: any) => !!moveItemsState[item.id]?.selected),
+        [originStockItems, moveItemsState],
+    );
 
     const handleToggleAllLinesOrTarget = () => {
         if (allLinesSelected) {
@@ -710,7 +802,7 @@ export default function DashboardDepositoPage() {
                     selected: isTarget,
                     kilos: String(item.qtyPrincipal || 0),
                     cajas: item.qtySecundaria ? String(item.qtySecundaria) : '',
-                    isManualKilos: false
+                    isManualKilos: false,
                 };
             });
             setMoveItemsState(next);
@@ -725,20 +817,21 @@ export default function DashboardDepositoPage() {
             return;
         }
         if (selectedLinesToMove.length === 0) {
-            alert('Seleccioná al menos un ítem con kilos válidos para mover.');
+            alert('Seleccioná al menos un ítem con cantidad válida para mover.');
             return;
         }
 
-        // Validación de stock disponible
         for (const line of selectedLinesToMove) {
-            const maxKilos = Number(line.entry.qtyPrincipal || 0);
-            if (line.kilos > maxKilos + 0.001) {
-                alert(`Para el ítem ${line.entry.batch?.item?.codigoInterno} no podés mover más de los ${maxKilos} kg disponibles.`);
+            const uP = formatUnitLabel(line.entry.batch?.item?.unidadPrincipal, 'kg');
+            const uS = formatUnitLabel(line.entry.batch?.item?.unidadSecundaria, 'bultos');
+            const maxPrinc = Number(line.entry.qtyPrincipal || 0);
+            if (line.kilos > maxPrinc + 0.001) {
+                alert(`Para ${line.entry.batch?.item?.codigoInterno} no podés mover más de ${maxPrinc} ${uP} disponibles.`);
                 return;
             }
-            const maxCajas = Number(line.entry.qtySecundaria || 0);
-            if (line.cajas !== null && maxCajas > 0 && line.cajas > maxCajas) {
-                alert(`Para el ítem ${line.entry.batch?.item?.codigoInterno} no podés mover más de las ${maxCajas} cajas disponibles.`);
+            const maxSec = Number(line.entry.qtySecundaria || 0);
+            if (line.cajas !== null && maxSec > 0 && line.cajas > maxSec) {
+                alert(`Para ${line.entry.batch?.item?.codigoInterno} no podés mover más de ${maxSec} ${uS} disponibles.`);
                 return;
             }
         }
@@ -746,6 +839,7 @@ export default function DashboardDepositoPage() {
         try {
             const destPosName = destPositions.find((p: any) => p.id === moveDestPos)?.codigo || 'la nueva posición';
             const originPosName = moveEntry.posicion?.codigo || 'S/P';
+            const moveUnit = formatUnitLabel(moveEntry.batch?.item?.unidadPrincipal, 'kg');
 
             if (selectedLinesToMove.length === 1) {
                 const single = selectedLinesToMove[0];
@@ -761,7 +855,7 @@ export default function DashboardDepositoPage() {
                 }).unwrap();
             } else {
                 await bulkMoveStockMutation({
-                    items: selectedLinesToMove.map(line => ({
+                    items: selectedLinesToMove.map((line) => ({
                         depositoId: moveDestDepot,
                         posicionIdOrigen: line.entry.posicionId,
                         posicionIdDestino: moveDestPos,
@@ -771,13 +865,13 @@ export default function DashboardDepositoPage() {
                         qtySecundaria: line.cajas,
                     })),
                     fecha: new Date().toISOString(),
-                    observaciones: `Transferencia de pallet de ${originPosName} a ${destPosName}`
+                    observaciones: `Transferencia de ${originPosName} a ${destPosName}`,
                 }).unwrap();
             }
 
-            setFeedbackToast({ 
-                msg: `✅ Movimiento completado: ${totalKilosToMove.toFixed(1)} kg (${selectedLinesToMove.length} lote/s) movidos a ${destPosName}`, 
-                severity: 'success' 
+            setFeedbackToast({
+                msg: `Movimiento completado: ${totalKilosToMove.toFixed(1)} ${moveUnit} (${selectedLinesToMove.length} lote/s) → ${destPosName}`,
+                severity: 'success',
             });
             setMoveModal(false);
             setMoveEntry(null);
@@ -786,11 +880,16 @@ export default function DashboardDepositoPage() {
         }
     };
 
-    // Posiciones vacías calculadas con stock real del depósito
+    // Posiciones vacías del depósito actual
     const emptyPositions = useMemo(() => {
         if (!depotId) return [];
         const allDepotPositions = (depots.find((d: any) => d.id === depotId)?.positions || []).filter((p: any) => p.activo);
-        const occupiedPositionIds = new Set(rawStock.filter((e: any) => Number(e.qtyPrincipal) > 0).map((e: any) => e.posicionId).filter(Boolean));
+        const occupiedPositionIds = new Set(
+            rawStock
+                .filter((e: any) => Number(e.qtyPrincipal) > 0)
+                .map((e: any) => e.posicionId)
+                .filter(Boolean),
+        );
         return allDepotPositions.filter((p: any) => !occupiedPositionIds.has(p.id));
     }, [depotId, depots, rawStock]);
 
@@ -800,85 +899,159 @@ export default function DashboardDepositoPage() {
         }
     }, [rawStock]);
 
-    // Pre-normalizar índice de búsqueda de stock una sola vez en memoria
+    // Índice de búsqueda en memoria
     const indexedStock = useMemo(() => {
         return rawStock.map((entry: any) => ({
             entry,
-            searchStr: normalizeText(`${entry.batch?.item?.codigoInterno} ${entry.batch?.item?.descripcion} ${entry.batch?.lotNumber} ${entry.batch?.supplier?.name} ${entry.posicion?.codigo} ${entry.batch?.item?.category?.nombre || entry.batch?.item?.categoria || ''} ${entry.batch?.observaciones || ''}`)
+            searchStr: normalizeText(
+                `${entry.batch?.item?.codigoInterno} ${entry.batch?.item?.descripcion} ${entry.batch?.lotNumber} ${entry.batch?.supplier?.name} ${entry.posicion?.codigo} ${entry.posicion?.categoria || ''} ${entry.batch?.item?.category?.nombre || entry.batch?.item?.categoria || ''} ${entry.batch?.observaciones || ''}`,
+            ),
         }));
     }, [rawStock]);
 
-    // Agrupación de Alto Rendimiento basada exclusivamente en el stock del balance del depósito
-    const { groupedData } = useMemo(() => {
-        if (!depotId) return { groupedData: [] };
-        const groups: Record<string, any> = {};
-        const searchWords = normalizeText(searchTerm).split(' ').filter(w => w.length > 0);
+    // Agrupación + lógica exacta PICKING & FIFO + filtros y ordenamiento
+    const { groupedData, availableCategories, lowStockCount, pickingItemsCount } = useMemo(() => {
+        if (!depotId) {
+            return { groupedData: [], availableCategories: [], lowStockCount: 0, pickingItemsCount: 0 };
+        }
 
-        // Procesar exclusivamente el stock existente del depósito seleccionado
+        const groups: Record<string, any> = {};
+        const searchWords = normalizeText(searchTerm).split(' ').filter((w) => w.length > 0);
+        const categoriesSet = new Set<string>();
+
         indexedStock.forEach(({ entry, searchStr }) => {
             const itemId = entry.batch?.item?.id;
             if (!itemId) return;
 
+            const catName = entry.batch?.item?.category?.nombre || entry.batch?.item?.categoria || 'General';
+            categoriesSet.add(catName);
+
             if (searchWords.length > 0) {
-                const matches = searchWords.every(word => searchStr.includes(word));
+                const matches = searchWords.every((word) => searchStr.includes(word));
                 if (!matches) return;
             }
 
             if (!groups[itemId]) {
+                const fullItem = itemsById.get(itemId) || entry.batch.item;
                 groups[itemId] = {
-                    item: entry.batch.item,
-                    supplier: entry.batch.supplier,
+                    item: { ...entry.batch.item, ...fullItem, category: entry.batch.item.category || fullItem.category },
+                    categoryName: catName,
+                    supplier: entry.batch.supplier || fullItem.supplier,
                     entries: [],
-                    oldestBatchDate: '9999-12-31',
-                    oldestBatchLot: null,
-                    oldestBatchPosition: null,
-                    oldestBatchEntry: null,
                     metrics: { kilos: 0, units: 0 },
-                    uniquePositions: new Set<string>()
+                    uniquePositions: new Set<string>(),
+                    hasPicking: false,
+                    pickingCount: 0,
+                    fifoNextEntryId: null as string | null,
+                    fifoNextLot: null as string | null,
+                    fifoNextPosition: null as string | null,
+                    isLowStock: false,
                 };
             }
+
+            const qtyP = Number(entry.qtyPrincipal || 0);
             groups[itemId].entries.push(entry);
-            const entryKilos = Number(entry.qtyPrincipal || 0);
-            groups[itemId].metrics.kilos += entryKilos;
+            groups[itemId].metrics.kilos += qtyP;
             if (entry.qtySecundaria) groups[itemId].metrics.units += Number(entry.qtySecundaria);
             if (entry.posicion?.codigo) groups[itemId].uniquePositions.add(entry.posicion.codigo);
-            
-            // FIFO real
-            if (entryKilos > 0) {
-                const batchDate = entry.batch?.createdAt || entry.batch?.productionDate || '9999-12-31';
-                if (batchDate < groups[itemId].oldestBatchDate) {
-                    groups[itemId].oldestBatchDate = batchDate;
-                    groups[itemId].oldestBatchLot = entry.batch?.lotNumber;
-                    groups[itemId].oldestBatchPosition = entry.posicion?.codigo || 'S/P';
-                    groups[itemId].oldestBatchEntry = entry;
-                }
+            if (qtyP > 0 && isPickingPosition(entry)) {
+                groups[itemId].hasPicking = true;
+                groups[itemId].pickingCount += 1;
             }
         });
 
-        const allGroups = Object.values(groups);
+        // Calcular FIFO exacto (una sola posición de reserva, la más chica de la partida más antigua) y ordenar entradas
+        const allGroups = Object.values(groups).map((g: any) => {
+            const reserveEntries = g.entries.filter((e: any) => Number(e.qtyPrincipal || 0) > 0 && !isPickingPosition(e));
 
-        // Ordenar por kilos DESC y luego alfabéticamente
-        allGroups.sort((a: any, b: any) => {
-            if (b.metrics.kilos !== a.metrics.kilos) return b.metrics.kilos - a.metrics.kilos;
+            if (reserveEntries.length > 0) {
+                // Ordenar candidatos de reserva: fecha de lote ASC, cantidad ASC (posición más chica primero), código de posición ASC
+                const sortedCandidates = [...reserveEntries].sort((a: any, b: any) => {
+                    const dateA = getBatchSortDate(a);
+                    const dateB = getBatchSortDate(b);
+                    if (dateA !== dateB) return dateA.localeCompare(dateB);
+                    const qtyA = Number(a.qtyPrincipal || 0);
+                    const qtyB = Number(b.qtyPrincipal || 0);
+                    if (qtyA !== qtyB) return qtyA - qtyB;
+                    return String(a.posicion?.codigo || '').localeCompare(String(b.posicion?.codigo || ''), undefined, {
+                        numeric: true,
+                    });
+                });
+
+                const winner = sortedCandidates[0];
+                g.fifoNextEntryId = winner.id;
+                g.fifoNextLot = winner.batch?.lotNumber || null;
+                g.fifoNextPosition = winner.posicion?.codigo || 'S/P';
+            }
+
+            // Ordenar las entradas dentro del grupo:
+            // 1° PICKING (en consumo), 2° FIFO Próximo a salir, 3° resto por fecha ASC y cantidad ASC
+            g.entries.sort((a: any, b: any) => {
+                const aPick = isPickingPosition(a) ? 0 : 1;
+                const bPick = isPickingPosition(b) ? 0 : 1;
+                if (aPick !== bPick) return aPick - bPick;
+
+                const aFifo = a.id === g.fifoNextEntryId ? 0 : 1;
+                const bFifo = b.id === g.fifoNextEntryId ? 0 : 1;
+                if (aFifo !== bFifo) return aFifo - bFifo;
+
+                const dateA = getBatchSortDate(a);
+                const dateB = getBatchSortDate(b);
+                if (dateA !== dateB) return dateA.localeCompare(dateB);
+
+                return Number(a.qtyPrincipal || 0) - Number(b.qtyPrincipal || 0);
+            });
+
+            const minStock = Number(g.item?.stockMinimo || 0);
+            g.isLowStock = minStock > 0 && g.metrics.kilos < minStock;
+            return g;
+        });
+
+        const lowCount = allGroups.filter((g: any) => g.isLowStock).length;
+        const pickCount = allGroups.filter((g: any) => g.hasPicking).length;
+
+        const filtered = allGroups.filter((g: any) => {
+            if (selectedCategory !== 'ALL' && g.categoryName !== selectedCategory) return false;
+            if (onlyPicking && !g.hasPicking) return false;
+            if (onlyLowStock && !g.isLowStock) return false;
+            return true;
+        });
+
+        filtered.sort((a: any, b: any) => {
+            if (sortBy === 'stock_desc') {
+                if (b.metrics.kilos !== a.metrics.kilos) return b.metrics.kilos - a.metrics.kilos;
+                return (a.item.descripcion || '').localeCompare(b.item.descripcion || '');
+            }
+            if (sortBy === 'stock_asc') {
+                if (a.metrics.kilos !== b.metrics.kilos) return a.metrics.kilos - b.metrics.kilos;
+                return (a.item.descripcion || '').localeCompare(b.item.descripcion || '');
+            }
+            if (sortBy === 'code_asc') {
+                return (a.item.codigoInterno || '').localeCompare(b.item.codigoInterno || '', undefined, { numeric: true });
+            }
             return (a.item.descripcion || '').localeCompare(b.item.descripcion || '');
         });
 
         return {
-            groupedData: allGroups
+            groupedData: filtered,
+            availableCategories: Array.from(categoriesSet).sort((a, b) => a.localeCompare(b)),
+            lowStockCount: lowCount,
+            pickingItemsCount: pickCount,
         };
-    }, [indexedStock, searchTerm, depotId]);
+    }, [indexedStock, searchTerm, depotId, itemsById, selectedCategory, onlyPicking, onlyLowStock, sortBy]);
 
-    // Paginación de alto rendimiento en cliente (24 tarjetas por página para 60 FPS garantizados)
     const pagination = useClientPagination(groupedData, viewMode === 'grid' ? 24 : 25);
 
-    // Resetear a la primera página al cambiar cualquier filtro
     useEffect(() => {
         pagination.setPage(0);
-    }, [searchTerm, depotId]);
+    }, [searchTerm, depotId, selectedCategory, onlyPicking, onlyLowStock, sortBy]);
 
-    const detailGroup = useMemo(() => groupedData.find((g: any) => g.item.id === detailGroupId), [groupedData, detailGroupId]);
+    const detailGroup = useMemo(
+        () => groupedData.find((g: any) => g.item.id === detailGroupId),
+        [groupedData, detailGroupId],
+    );
 
-    // Modal de exportación de Stock a Excel
+    // Exportación Excel
     const [exportExcelModal, setExportExcelModal] = useState(false);
     const [exportDepotId, setExportDepotId] = useState<string>('ALL');
     const [fetchStockForExport, { isFetching: isExportingExcel }] = useLazyGetStockQuery();
@@ -896,7 +1069,7 @@ export default function DashboardDepositoPage() {
                     depotId: exportDepotId === 'ALL' ? undefined : exportDepotId,
                     includeRemitoInfo: true,
                 },
-                false
+                false,
             ).unwrap();
         } catch (e: any) {
             setFeedbackToast({
@@ -907,7 +1080,6 @@ export default function DashboardDepositoPage() {
         }
 
         const allowedDepotIdsSet = new Set(depots.map((d: any) => d.id));
-
         const filteredForExport = pool.filter((entry: any) => {
             const qtyP = Number(entry.qtyPrincipal || 0);
             if (qtyP <= 0) return false;
@@ -927,18 +1099,13 @@ export default function DashboardDepositoPage() {
             const depA = a.deposito?.nombre || a.posicion?.depot?.nombre || '';
             const depB = b.deposito?.nombre || b.posicion?.depot?.nombre || '';
             if (depA !== depB) return depA.localeCompare(depB);
-
             const posA = a.posicion?.codigo || '';
             const posB = b.posicion?.codigo || '';
             if (posA !== posB) return posA.localeCompare(posB, undefined, { numeric: true });
-
             const matA = a.batch?.item?.descripcion || '';
             const matB = b.batch?.item?.descripcion || '';
             if (matA !== matB) return matA.localeCompare(matB);
-
-            const lotA = a.batch?.lotNumber || '';
-            const lotB = b.batch?.lotNumber || '';
-            return lotA.localeCompare(lotB, undefined, { numeric: true });
+            return (a.batch?.lotNumber || '').localeCompare(b.batch?.lotNumber || '', undefined, { numeric: true });
         });
 
         const rows = sorted.map((entry: any) => {
@@ -955,6 +1122,7 @@ export default function DashboardDepositoPage() {
             return {
                 'Depósito': depotName,
                 'Posición': posCode,
+                'Zona': isPickingPosition(entry) ? 'PICKING' : entry.posicion?.categoria || 'RESERVA',
                 'Código': item.codigoInterno || '—',
                 'Material': item.descripcion || '—',
                 'Categoría': categoryName,
@@ -964,8 +1132,8 @@ export default function DashboardDepositoPage() {
                 'Proveedor': supplierName,
                 'Cantidad Principal': Number(qtyP.toFixed(2)),
                 'Unidad Principal': item.unidadPrincipal || 'kg',
-                'Cantidad Secundaria (Bultos)': qtyS !== '' ? Number(Number(qtyS).toFixed(2)) : '',
-                'Unidad Secundaria': item.unidadSecundaria || 'cajas',
+                'Cantidad Secundaria': qtyS !== '' ? Number(Number(qtyS).toFixed(2)) : '',
+                'Unidad Secundaria': item.unidadSecundaria || '',
                 'Observaciones': entry.batch?.observaciones || '',
             };
         });
@@ -973,10 +1141,7 @@ export default function DashboardDepositoPage() {
         const worksheet = XLSX.utils.json_to_sheet(rows);
         const colKeys = Object.keys(rows[0] || {});
         worksheet['!cols'] = colKeys.map((key) => {
-            const maxLen = Math.max(
-                key.length,
-                ...rows.map((r: any) => String(r[key] ?? '').length)
-            );
+            const maxLen = Math.max(key.length, ...rows.map((r: any) => String(r[key] ?? '').length));
             return { wch: Math.min(Math.max(maxLen + 3, 12), 45) };
         });
 
@@ -987,67 +1152,159 @@ export default function DashboardDepositoPage() {
             exportDepotId === 'ALL'
                 ? 'Todos_los_Depositos'
                 : (depots.find((d: any) => d.id === exportDepotId)?.nombre || 'Deposito').replace(/\s+/g, '_');
-        const dateStr = getLocalDateString();
 
-        XLSX.writeFile(workbook, `Stock_${selectedDepotName}_${dateStr}.xlsx`);
+        XLSX.writeFile(workbook, `Stock_${selectedDepotName}_${getLocalDateString()}.xlsx`);
         setExportExcelModal(false);
         setFeedbackToast({ msg: `Excel descargado (${rows.length} registros de stock)`, severity: 'success' });
     };
 
+    const renderStatusBadge = (entry: any, isFifoNext: boolean) => {
+        const isPick = isPickingPosition(entry);
+        if (isPick) {
+            return (
+                <Tooltip title="Esta posición pertenece a zona de Picking (en consumo activo)">
+                    <Chip
+                        label="PICKING"
+                        size="small"
+                        sx={{
+                            height: 20,
+                            fontSize: '0.64rem',
+                            fontWeight: 900,
+                            letterSpacing: '0.04em',
+                            bgcolor: themeTokens.pickingSoft,
+                            color: themeTokens.picking,
+                            border: `1px solid ${themeTokens.pickingBorder}`,
+                        }}
+                    />
+                </Tooltip>
+            );
+        }
+        if (isFifoNext) {
+            return (
+                <Tooltip title="Siguiente posición a consumir por orden FIFO (partida más antigua, posición más chica en reserva)">
+                    <Chip
+                        label="FIFO · Próximo a salir"
+                        size="small"
+                        sx={{
+                            height: 20,
+                            fontSize: '0.64rem',
+                            fontWeight: 900,
+                            bgcolor: themeTokens.fifoSoft,
+                            color: themeTokens.fifo,
+                            border: `1px solid ${themeTokens.fifoBorder}`,
+                        }}
+                    />
+                </Tooltip>
+            );
+        }
+        return null;
+    };
+
     return (
-        <Box sx={{ p: isMobile ? 1.5 : 3.5, maxWidth: '1440px', margin: '0 auto', color: colors.text, minHeight: '100vh', display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-            
-            {/* Header Conciso */}
+        <Box
+            sx={{
+                p: isMobile ? 1.5 : 3,
+                maxWidth: '1440px',
+                margin: '0 auto',
+                color: themeTokens.text,
+                minHeight: '100vh',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 2,
+            }}
+        >
+            {/* Header */}
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }}>
                 <Box>
-                    <Typography variant="h5" sx={{ fontWeight: 900, color: '#fff', letterSpacing: '-0.5px' }}>
+                    <Typography variant="h5" sx={{ fontWeight: 800, color: themeTokens.text, letterSpacing: '-0.4px' }}>
                         Centro de Comando de Depósito
                     </Typography>
-                    <Typography variant="caption" sx={{ color: colors.textDim }}>
-                        Gestión física de inventario, stock por pallet y reubicación de posiciones
+                    <Typography variant="caption" sx={{ color: themeTokens.textMuted }}>
+                        Stock en tiempo real por posición, control de Picking/FIFO y reubicación rápida
                     </Typography>
                 </Box>
-                <Box sx={{ display: 'flex', gap: 1.2, alignItems: 'center', flexWrap: 'wrap' }}>
+
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+                    {depotId && (
+                        <Button
+                            variant="outlined"
+                            size="small"
+                            startIcon={<PlaceOutlinedIcon sx={{ fontSize: 17 }} />}
+                            onClick={() => setEmptyPositionsModal(true)}
+                            sx={{
+                                borderColor: themeTokens.border,
+                                color: themeTokens.text,
+                                fontWeight: 700,
+                                borderRadius: 2,
+                                px: 1.6,
+                                py: 0.75,
+                                textTransform: 'none',
+                                bgcolor: themeTokens.bgSecondary,
+                                '&:hover': { borderColor: themeTokens.picking, bgcolor: themeTokens.pickingSoft },
+                            }}
+                        >
+                            Posiciones libres ({emptyPositions.length})
+                        </Button>
+                    )}
+
                     <Button
                         variant="outlined"
-                        startIcon={<FileDownloadOutlinedIcon />}
+                        size="small"
+                        startIcon={<FileDownloadOutlinedIcon sx={{ fontSize: 17 }} />}
                         onClick={openExportModal}
                         sx={{
-                            borderColor: colors.border,
-                            color: colors.text,
+                            borderColor: themeTokens.border,
+                            color: themeTokens.text,
                             fontWeight: 700,
                             borderRadius: 2,
-                            px: 2,
+                            px: 1.6,
+                            py: 0.75,
                             textTransform: 'none',
-                            bgcolor: 'rgba(255,255,255,0.03)',
-                            '&:hover': { borderColor: colors.primary, bgcolor: 'rgba(245, 158, 11, 0.08)' }
+                            bgcolor: themeTokens.bgSecondary,
+                            '&:hover': { borderColor: themeTokens.accent, bgcolor: themeTokens.accentSoft },
                         }}
                     >
                         Exportar Excel
                     </Button>
-                    <Button 
-                        variant="contained" 
-                        startIcon={<AddIcon />} 
+
+                    <Button
+                        variant="contained"
+                        size="small"
+                        disableElevation
+                        startIcon={<AddIcon />}
                         onClick={() => setQuickAddModal(true)}
-                        sx={{ bgcolor: colors.primary, color: '#000', fontWeight: 800, borderRadius: 2, px: 2, textTransform: 'none', '&:hover': { bgcolor: '#d97706' } }}
+                        sx={{
+                            bgcolor: themeTokens.accent,
+                            color: '#fff',
+                            fontWeight: 800,
+                            borderRadius: 2,
+                            px: 2,
+                            py: 0.8,
+                            textTransform: 'none',
+                            '&:hover': { bgcolor: themeTokens.accentHover },
+                        }}
                     >
                         Carga Rápida
                     </Button>
                 </Box>
             </Box>
 
-            {/* Barra de Filtros Sticky en Mobile */}
-            <Paper sx={{ 
-                p: 1.5, 
-                bgcolor: colors.cardBg, 
-                border: `1px solid ${colors.border}`, 
-                borderRadius: 2.5, 
-                position: isMobile ? 'sticky' : 'relative',
-                top: isMobile ? 8 : 'auto',
-                zIndex: isMobile ? 10 : 1,
-                backdropFilter: 'blur(12px)'
-            }}>
-                <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
+            {/* Barra de Filtros */}
+            <Paper
+                sx={{
+                    p: 1.5,
+                    bgcolor: themeTokens.bgSecondary,
+                    border: `1px solid ${themeTokens.border}`,
+                    borderRadius: 2.5,
+                    position: isMobile ? 'sticky' : 'relative',
+                    top: isMobile ? 8 : 'auto',
+                    zIndex: isMobile ? 10 : 1,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 1.25,
+                }}
+            >
+                <Box sx={{ display: 'flex', gap: 1.2, flexWrap: 'wrap', alignItems: 'center' }}>
                     <TextField
                         select
                         label="Depósito"
@@ -1055,11 +1312,15 @@ export default function DashboardDepositoPage() {
                         onChange={(e) => setDepotId(e.target.value)}
                         disabled={!isAdmin && depots.length === 1}
                         size="small"
-                        sx={{ width: { xs: '100%', sm: '220px' }, '& .MuiInputLabel-root': { color: colors.textDim }, '& .MuiOutlinedInput-root': { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }}
+                        sx={{ width: { xs: '100%', sm: '210px' }, ...fieldSx }}
                     >
-                        <MenuItem value=""><em>Seleccionar depósito...</em></MenuItem>
+                        <MenuItem value="">
+                            <em>Seleccionar depósito...</em>
+                        </MenuItem>
                         {depots.map((d: any) => (
-                            <MenuItem key={d.id} value={d.id}>{d.nombre}</MenuItem>
+                            <MenuItem key={d.id} value={d.id}>
+                                {d.nombre}
+                            </MenuItem>
                         ))}
                     </TextField>
 
@@ -1070,248 +1331,353 @@ export default function DashboardDepositoPage() {
                         onChange={setSearchTerm}
                         size="small"
                         InputProps={{
-                            startAdornment: <SearchIcon sx={{ color: colors.textDim, mr: 1, fontSize: '1.2rem' }} />
+                            startAdornment: <SearchIcon sx={{ color: themeTokens.textMuted, mr: 1, fontSize: '1.1rem' }} />,
                         }}
-                        sx={{ flex: '1 1 280px', '& .MuiInputLabel-root': { color: colors.textDim }, '& .MuiOutlinedInput-root': { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }}
+                        sx={{ flex: '1 1 260px', ...fieldSx }}
                     />
 
-                    {/* Conteo de Materiales con Stock */}
-                    <Box sx={{ display: 'flex', gap: 0.8, alignItems: 'center' }}>
-                        <Chip
+                    {availableCategories.length > 0 && (
+                        <TextField
+                            select
+                            label="Categoría"
+                            value={selectedCategory}
+                            onChange={(e) => setSelectedCategory(e.target.value)}
                             size="small"
-                            label={`${groupedData.length} ${groupedData.length === 1 ? 'material' : 'materiales'} en stock`}
-                            sx={{
-                                fontWeight: 800,
-                                fontSize: '0.75rem',
-                                bgcolor: 'rgba(255, 255, 255, 0.06)',
-                                color: colors.textDim,
-                                border: `1px solid ${colors.border}`
-                            }}
-                        />
-                    </Box>
+                            sx={{ width: { xs: '100%', sm: '185px' }, ...fieldSx }}
+                        >
+                            <MenuItem value="ALL">Todas ({availableCategories.length})</MenuItem>
+                            {availableCategories.map((cat) => (
+                                <MenuItem key={cat} value={cat}>
+                                    {cat}
+                                </MenuItem>
+                            ))}
+                        </TextField>
+                    )}
+
+                    <TextField
+                        select
+                        label="Ordenar por"
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value as SortOption)}
+                        size="small"
+                        sx={{ width: { xs: '100%', sm: '165px' }, ...fieldSx }}
+                    >
+                        <MenuItem value="stock_desc">Mayor stock</MenuItem>
+                        <MenuItem value="stock_asc">Menor stock</MenuItem>
+                        <MenuItem value="desc_asc">Descripción A-Z</MenuItem>
+                        <MenuItem value="code_asc">Código A-Z</MenuItem>
+                    </TextField>
 
                     {/* Selector Grilla / Lista */}
-                    <Box sx={{ display: 'flex', bgcolor: colors.inputBg, borderRadius: 2, p: 0.4, border: `1px solid ${colors.border}` }}>
-                        <IconButton 
-                            onClick={() => setViewMode('grid')} 
-                            size="small"
-                            sx={{ color: viewMode === 'grid' ? colors.primary : colors.textDim, borderRadius: 1.5 }}
-                        >
-                            <GridViewIcon fontSize="small" />
-                        </IconButton>
-                        <IconButton 
-                            onClick={() => setViewMode('list')} 
-                            size="small"
-                            sx={{ color: viewMode === 'list' ? colors.primary : colors.textDim, borderRadius: 1.5 }}
-                        >
-                            <ViewListIcon fontSize="small" />
-                        </IconButton>
+                    <Box
+                        sx={{
+                            display: 'flex',
+                            bgcolor: themeTokens.bgPrimary,
+                            borderRadius: 2,
+                            p: 0.35,
+                            border: `1px solid ${themeTokens.border}`,
+                        }}
+                    >
+                        <Tooltip title="Vista Lista">
+                            <IconButton
+                                onClick={() => setViewMode('list')}
+                                size="small"
+                                sx={{
+                                    color: viewMode === 'list' ? '#fff' : themeTokens.textMuted,
+                                    bgcolor: viewMode === 'list' ? themeTokens.accent : 'transparent',
+                                    borderRadius: 1.5,
+                                    '&:hover': { bgcolor: viewMode === 'list' ? themeTokens.accentHover : themeTokens.bgHover },
+                                }}
+                            >
+                                <ViewListIcon fontSize="small" />
+                            </IconButton>
+                        </Tooltip>
+                        <Tooltip title="Vista Tarjetas">
+                            <IconButton
+                                onClick={() => setViewMode('grid')}
+                                size="small"
+                                sx={{
+                                    color: viewMode === 'grid' ? '#fff' : themeTokens.textMuted,
+                                    bgcolor: viewMode === 'grid' ? themeTokens.accent : 'transparent',
+                                    borderRadius: 1.5,
+                                    '&:hover': { bgcolor: viewMode === 'grid' ? themeTokens.accentHover : themeTokens.bgHover },
+                                }}
+                            >
+                                <GridViewIcon fontSize="small" />
+                            </IconButton>
+                        </Tooltip>
                     </Box>
                 </Box>
+
+                {/* Fila secundaria de filtros rápidos y conteo */}
+                {depotId && (
+                    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <Box sx={{ display: 'flex', gap: 0.8, flexWrap: 'wrap', alignItems: 'center' }}>
+                            <Chip
+                                size="small"
+                                icon={<Inventory2OutlinedIcon sx={{ fontSize: 14 }} />}
+                                label={`${groupedData.length} ${groupedData.length === 1 ? 'material' : 'materiales'}`}
+                                sx={{
+                                    fontWeight: 700,
+                                    fontSize: '0.73rem',
+                                    bgcolor: themeTokens.bgPrimary,
+                                    color: themeTokens.textSecondary,
+                                    border: `1px solid ${themeTokens.border}`,
+                                }}
+                            />
+
+                            {pickingItemsCount > 0 && (
+                                <Chip
+                                    size="small"
+                                    clickable
+                                    onClick={() => setOnlyPicking((v) => !v)}
+                                    label={`En Picking (${pickingItemsCount})`}
+                                    sx={{
+                                        fontWeight: 800,
+                                        fontSize: '0.72rem',
+                                        bgcolor: onlyPicking ? themeTokens.picking : themeTokens.pickingSoft,
+                                        color: onlyPicking ? '#fff' : themeTokens.picking,
+                                        border: `1px solid ${themeTokens.pickingBorder}`,
+                                    }}
+                                />
+                            )}
+
+                            {lowStockCount > 0 && (
+                                <Chip
+                                    size="small"
+                                    clickable
+                                    onClick={() => setOnlyLowStock((v) => !v)}
+                                    icon={<WarningAmberIcon sx={{ fontSize: 14, color: onlyLowStock ? '#fff !important' : `${themeTokens.danger} !important` }} />}
+                                    label={`Bajo mínimo (${lowStockCount})`}
+                                    sx={{
+                                        fontWeight: 800,
+                                        fontSize: '0.72rem',
+                                        bgcolor: onlyLowStock ? themeTokens.danger : themeTokens.dangerSoft,
+                                        color: onlyLowStock ? '#fff' : themeTokens.danger,
+                                        border: `1px solid ${themeTokens.dangerBorder}`,
+                                    }}
+                                />
+                            )}
+
+                            {(selectedCategory !== 'ALL' || onlyPicking || onlyLowStock || searchTerm) && (
+                                <Button
+                                    size="small"
+                                    onClick={() => {
+                                        setSelectedCategory('ALL');
+                                        setOnlyPicking(false);
+                                        setOnlyLowStock(false);
+                                        setSearchTerm('');
+                                    }}
+                                    sx={{
+                                        fontSize: '0.72rem',
+                                        color: themeTokens.textMuted,
+                                        textTransform: 'none',
+                                        fontWeight: 700,
+                                        minWidth: 'auto',
+                                        px: 1,
+                                    }}
+                                >
+                                    Limpiar filtros
+                                </Button>
+                            )}
+                        </Box>
+                    </Box>
+                )}
             </Paper>
 
-            {/* Listado / Grilla de Materiales */}
+            {/* Contenido Principal */}
             {isLoading ? (
-                <Box sx={{ display: 'flex', justifyContent: 'center', p: 8 }}><CircularProgress sx={{ color: colors.primary }} /></Box>
+                <Box sx={{ display: 'flex', justifyContent: 'center', p: 8 }}>
+                    <CircularProgress sx={{ color: themeTokens.accent }} />
+                </Box>
             ) : !depotId ? (
-                <Paper sx={{ p: 6, textAlign: 'center', bgcolor: colors.cardBg, border: `1px solid ${colors.border}`, borderRadius: 4 }}>
-                    <Typography sx={{ color: colors.textDim, fontWeight: 700 }}>Seleccioná un depósito para ver el stock</Typography>
+                <Paper sx={{ p: 6, textAlign: 'center', bgcolor: themeTokens.bgSecondary, border: `1px solid ${themeTokens.border}`, borderRadius: 3 }}>
+                    <Typography sx={{ color: themeTokens.textMuted, fontWeight: 700 }}>
+                        Seleccioná un depósito para ver el stock
+                    </Typography>
                 </Paper>
             ) : groupedData.length === 0 ? (
-                <Paper sx={{ p: 6, textAlign: 'center', bgcolor: colors.cardBg, border: `1px solid ${colors.border}`, borderRadius: 4 }}>
-                    <Typography sx={{ color: colors.textDim }}>No se encontraron registros de stock que coincidan con la búsqueda</Typography>
+                <Paper sx={{ p: 6, textAlign: 'center', bgcolor: themeTokens.bgSecondary, border: `1px solid ${themeTokens.border}`, borderRadius: 3 }}>
+                    <Typography sx={{ color: themeTokens.textMuted }}>
+                        No se encontraron materiales que coincidan con los filtros actuales
+                    </Typography>
                 </Paper>
             ) : viewMode === 'grid' ? (
+                /* ================= VISTA TARJETAS (Limpia, sin chips de posiciones) ================= */
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '14px' }}>
+                    <Box
+                        sx={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
+                            gap: 1.75,
+                        }}
+                    >
                         {pagination.pageItems.map((group: any) => {
-                        const categoryName = group.item.category?.nombre || group.item.categoria || 'General';
-                        const positionsList = Array.from(group.uniquePositions as Set<string>);
-                        const isExcluded = !!excludedItemIds[group.item.id];
+                            const uPrinc = formatUnitLabel(group.item.unidadPrincipal, 'kg');
+                            const uSec = formatUnitLabel(group.item.unidadSecundaria, 'un');
 
-                        return (
-                            <div 
-                                key={group.item.id} 
-                                className="material-card-hover"
-                                style={{ 
-                                    background: colors.cardBg, 
-                                    border: isExcluded ? '1px dashed rgba(239, 68, 68, 0.45)' : `1px solid ${colors.border}`, 
-                                    borderRadius: '14px', 
-                                    padding: '16px',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    justifyContent: 'space-between',
-                                    gap: '12px',
-                                    transition: 'all 0.15s ease-in-out',
-                                    cursor: 'pointer',
-                                    opacity: isExcluded ? 0.48 : 1,
-                                }}
-                                onClick={() => setDetailGroupId(group.item.id)}
-                            >
-                                <div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
-                                        <div style={{ flex: 1, paddingRight: '8px' }}>
-                                            {/* Clic en código para editar ficha del material */}
-                                            <Tooltip title="Toca para editar ficha y datos técnicos del material">
+                            return (
+                                <Paper
+                                    key={group.item.id}
+                                    className="material-card-hover"
+                                    onClick={() => setDetailGroupId(group.item.id)}
+                                    sx={{
+                                        bgcolor: themeTokens.bgSecondary,
+                                        border: `1px solid ${group.isLowStock ? themeTokens.dangerBorder : themeTokens.border}`,
+                                        borderRadius: 3,
+                                        p: 2,
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        justifyContent: 'space-between',
+                                        gap: 1.5,
+                                        cursor: 'pointer',
+                                        transition: 'all 0.15s ease-in-out',
+                                    }}
+                                >
+                                    <Box>
+                                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, mb: 0.6 }}>
+                                            <Tooltip title="Editar ficha del material">
                                                 <Typography
                                                     component="span"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        setEditItemTarget(group.item);
+                                                        openEditMaterial(group.item);
                                                     }}
-                                                    sx={{ 
-                                                        color: colors.primary, 
-                                                        fontWeight: 800, 
-                                                        fontSize: '0.75rem', 
-                                                        letterSpacing: '0.5px',
-                                                        textDecoration: 'underline dotted',
+                                                    sx={{
+                                                        color: themeTokens.accent,
+                                                        fontWeight: 800,
+                                                        fontSize: '0.76rem',
+                                                        letterSpacing: '0.03em',
                                                         cursor: 'pointer',
-                                                        '&:hover': { color: '#fbbf24' }
+                                                        '&:hover': { textDecoration: 'underline' },
                                                     }}
                                                 >
                                                     {group.item.codigoInterno} ✎
                                                 </Typography>
                                             </Tooltip>
-                                            <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.8, mt: 0.3 }}>
-                                                <Typography variant="body1" sx={{ fontWeight: 800, color: '#fff', lineHeight: 1.25, textDecoration: isExcluded ? 'line-through' : 'none' }}>
-                                                    {group.item.descripcion}
-                                                </Typography>
-                                                {isExcluded && (
-                                                    <Chip 
-                                                        label="Excluido de métricas" 
-                                                        size="small" 
-                                                        sx={{ 
-                                                            height: 18, 
-                                                            fontSize: '0.62rem', 
-                                                            bgcolor: 'rgba(239, 68, 68, 0.15)', 
-                                                            color: '#f87171', 
-                                                            fontWeight: 800, 
-                                                            border: '1px solid rgba(239, 68, 68, 0.3)' 
-                                                        }} 
-                                                    />
-                                                )}
-                                            </Box>
-                                        </div>
-                                        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 0.6 }}>
-                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-                                                <Typography variant="caption" sx={{ color: colors.textDim, fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>
-                                                    {categoryName}
-                                                </Typography>
-                                                <Tooltip title={isExcluded ? "Material excluido de las métricas. Toca el ojo para volver a incluirlo en la cuenta" : "Material incluido en las métricas. Toca el ojo para excluirlo del cálculo"}>
-                                                    <IconButton
-                                                        size="small"
-                                                        onClick={(e) => toggleItemInclusion(e, group.item.id)}
-                                                        sx={{
-                                                            p: 0.4,
-                                                            color: isExcluded ? '#ef4444' : colors.textDim,
-                                                            bgcolor: isExcluded ? 'rgba(239, 68, 68, 0.15)' : 'rgba(255, 255, 255, 0.04)',
-                                                            borderRadius: 1.5,
-                                                            border: isExcluded ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid transparent',
-                                                            '&:hover': {
-                                                                color: isExcluded ? '#f87171' : '#fff',
-                                                                bgcolor: isExcluded ? 'rgba(239, 68, 68, 0.25)' : 'rgba(255, 255, 255, 0.1)'
-                                                            }
-                                                        }}
-                                                    >
-                                                        {isExcluded ? <VisibilityOffIcon sx={{ fontSize: 17 }} /> : <VisibilityIcon sx={{ fontSize: 17 }} />}
-                                                    </IconButton>
-                                                </Tooltip>
-                                            </Box>
 
-                                            {/* Próxima partida FIFO y posición de donde se agarra (Directamente debajo de la categoría) */}
-                                            {group.oldestBatchLot ? (
-                                                <Tooltip title={`Próxima partida a consumir: ${group.oldestBatchLot} en 📍 ${group.oldestBatchPosition || 'S/P'}. Toca para abrir las posiciones y partidas`}>
-                                                    <Box 
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            setDetailGroupId(group.item.id);
-                                                        }}
-                                                        sx={{ 
-                                                            display: 'inline-flex', 
-                                                            alignItems: 'center', 
-                                                            gap: 0.6,
-                                                            bgcolor: 'rgba(245, 158, 11, 0.1)',
-                                                            border: '1px solid rgba(245, 158, 11, 0.25)',
-                                                            borderRadius: 1.5,
-                                                            px: 0.8,
-                                                            py: 0.25,
-                                                            cursor: 'pointer',
-                                                            transition: 'all 0.15s ease',
-                                                            '&:hover': {
-                                                                bgcolor: 'rgba(245, 158, 11, 0.22)',
-                                                                borderColor: colors.primary
-                                                            }
-                                                        }}
-                                                    >
-                                                        <Typography variant="caption" sx={{ color: colors.primary, fontWeight: 800, fontSize: '0.68rem', letterSpacing: '0.3px' }}>
-                                                            ⏳ {group.oldestBatchLot}
-                                                        </Typography>
-                                                        <Chip 
-                                                            size="small"
-                                                            label={`📍 ${group.oldestBatchPosition || 'S/P'}${positionsList.length > 1 ? ` (+${positionsList.length - 1})` : ''}`}
-                                                            sx={{ 
-                                                                height: 18, 
-                                                                fontSize: '0.65rem', 
-                                                                fontWeight: 900, 
-                                                                bgcolor: 'rgba(59, 130, 246, 0.2)', 
-                                                                color: colors.info,
-                                                                cursor: 'pointer'
-                                                            }}
-                                                        />
-                                                    </Box>
-                                                </Tooltip>
-                                            ) : (
-                                                <Chip 
-                                                    size="small" 
-                                                    label="Sin stock" 
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        setDetailGroupId(group.item.id);
+                                            <Typography
+                                                variant="caption"
+                                                sx={{
+                                                    color: themeTokens.textMuted,
+                                                    fontSize: '0.68rem',
+                                                    fontWeight: 700,
+                                                    textTransform: 'uppercase',
+                                                }}
+                                            >
+                                                {group.categoryName}
+                                            </Typography>
+                                        </Box>
+
+                                        <Typography
+                                            variant="body1"
+                                            sx={{ fontWeight: 800, color: themeTokens.text, lineHeight: 1.3, mb: 0.6 }}
+                                        >
+                                            {group.item.descripcion}
+                                        </Typography>
+
+                                        {group.supplier?.name && (
+                                            <Typography variant="caption" sx={{ color: themeTokens.textMuted, fontSize: '0.73rem', display: 'block' }}>
+                                                Prov: <strong style={{ color: themeTokens.textSecondary }}>{group.supplier.name}</strong>
+                                            </Typography>
+                                        )}
+
+                                        {/* Badges de estado compactos (sin lista de posiciones) */}
+                                        <Box sx={{ display: 'flex', gap: 0.6, flexWrap: 'wrap', mt: 1 }}>
+                                            {group.hasPicking && (
+                                                <Chip
+                                                    size="small"
+                                                    label="PICKING"
+                                                    sx={{
+                                                        height: 20,
+                                                        fontSize: '0.63rem',
+                                                        fontWeight: 900,
+                                                        bgcolor: themeTokens.pickingSoft,
+                                                        color: themeTokens.picking,
+                                                        border: `1px solid ${themeTokens.pickingBorder}`,
                                                     }}
-                                                    sx={{ 
-                                                        height: 18, 
-                                                        fontSize: '0.62rem', 
-                                                        bgcolor: 'rgba(255, 255, 255, 0.05)', 
-                                                        color: colors.textDim, 
-                                                        fontWeight: 700,
-                                                        cursor: 'pointer'
-                                                    }} 
                                                 />
                                             )}
+                                            {group.isLowStock && (
+                                                <Chip
+                                                    size="small"
+                                                    label={`Bajo mín. (${group.item.stockMinimo})`}
+                                                    sx={{
+                                                        height: 20,
+                                                        fontSize: '0.63rem',
+                                                        fontWeight: 800,
+                                                        bgcolor: themeTokens.dangerSoft,
+                                                        color: themeTokens.danger,
+                                                        border: `1px solid ${themeTokens.dangerBorder}`,
+                                                    }}
+                                                />
+                                            )}
+                                            <Chip
+                                                size="small"
+                                                label={`${group.entries.length} ${group.entries.length === 1 ? 'registro' : 'registros'}`}
+                                                sx={{
+                                                    height: 20,
+                                                    fontSize: '0.65rem',
+                                                    fontWeight: 700,
+                                                    bgcolor: themeTokens.bgPrimary,
+                                                    color: themeTokens.textMuted,
+                                                    border: `1px solid ${themeTokens.border}`,
+                                                }}
+                                            />
                                         </Box>
-                                    </div>
-                                    
-                                    {group.supplier?.name && (
-                                        <Typography variant="caption" sx={{ color: colors.textDim, fontSize: '0.72rem', display: 'block', mb: 0.5 }}>
-                                            Prov: <strong style={{ color: '#fff' }}>{group.supplier.name}</strong>
-                                        </Typography>
-                                    )}
+                                    </Box>
 
-                                    {/* Cantidades Totalizadas Integradas (sin caja negra pesada) */}
-                                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', mt: 1 }}>
-                                        <div>
-                                            <Typography variant="caption" sx={{ fontSize: '0.65rem', color: colors.textDim, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Stock Total</Typography>
-                                            <Typography variant="h5" sx={{ fontWeight: 900, color: group.metrics.kilos > 0 ? '#fff' : colors.textDim, lineHeight: 1.1 }}>
-                                                {group.metrics.kilos.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}{' '}
-                                                <small style={{ fontSize: '0.75rem', color: colors.textDim, fontWeight: 500 }}>{group.item.unidadPrincipal || 'kg'}</small>
+                                    {/* Totales */}
+                                    <Box
+                                        sx={{
+                                            display: 'flex',
+                                            justifyContent: 'space-between',
+                                            alignItems: 'baseline',
+                                            pt: 1.2,
+                                            borderTop: `1px solid ${themeTokens.border}`,
+                                        }}
+                                    >
+                                        <Box>
+                                            <Typography
+                                                variant="caption"
+                                                sx={{ fontSize: '0.64rem', color: themeTokens.textMuted, fontWeight: 700, textTransform: 'uppercase' }}
+                                            >
+                                                Stock Total
                                             </Typography>
-                                        </div>
+                                            <Typography variant="h6" sx={{ fontWeight: 900, color: themeTokens.text, lineHeight: 1.15 }}>
+                                                {group.metrics.kilos.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}{' '}
+                                                <small style={{ fontSize: '0.75rem', color: themeTokens.textMuted, fontWeight: 600 }}>{uPrinc}</small>
+                                            </Typography>
+                                        </Box>
                                         {group.metrics.units > 0 && (
-                                            <div style={{ textAlign: 'right' }}>
-                                                <Typography variant="caption" sx={{ fontSize: '0.65rem', color: colors.textDim, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Bultos</Typography>
-                                                <Typography variant="body1" sx={{ fontWeight: 800, color: colors.success, lineHeight: 1.1 }}>
-                                                    {group.metrics.units.toLocaleString('es-AR')}{' '}
-                                                    <small style={{ fontSize: '0.7rem', color: colors.textDim }}>{group.item.unidadSecundaria || 'un'}</small>
+                                            <Box sx={{ textAlign: 'right' }}>
+                                                <Typography
+                                                    variant="caption"
+                                                    sx={{ fontSize: '0.64rem', color: themeTokens.textMuted, fontWeight: 700, textTransform: 'uppercase' }}
+                                                >
+                                                    {uSec}
                                                 </Typography>
-                                            </div>
+                                                <Typography variant="body1" sx={{ fontWeight: 800, color: themeTokens.picking, lineHeight: 1.15 }}>
+                                                    {group.metrics.units.toLocaleString('es-AR')}
+                                                </Typography>
+                                            </Box>
                                         )}
                                     </Box>
-                                </div>
-                            </div>
-                        );
-                    })}
-                    </div>
-                    <Box sx={{ p: 1, bgcolor: colors.cardBg, border: `1px solid ${colors.border}`, borderRadius: 2.5, display: 'flex', justifyContent: 'center' }}>
+                                </Paper>
+                            );
+                        })}
+                    </Box>
+
+                    <Box
+                        sx={{
+                            p: 1,
+                            bgcolor: themeTokens.bgSecondary,
+                            border: `1px solid ${themeTokens.border}`,
+                            borderRadius: 2.5,
+                            display: 'flex',
+                            justifyContent: 'center',
+                        }}
+                    >
                         <PaginationControls
                             count={groupedData.length}
                             page={pagination.page}
@@ -1322,193 +1688,337 @@ export default function DashboardDepositoPage() {
                     </Box>
                 </Box>
             ) : (
-                /* Vista Lista Clickeable */
-                <Paper sx={{ bgcolor: colors.cardBg, border: `1px solid ${colors.border}`, borderRadius: 2.5, overflowX: 'auto' }}>
+                /* ================= VISTA LISTA (Limpia, sin chips de posiciones) ================= */
+                <Paper sx={{ bgcolor: themeTokens.bgSecondary, border: `1px solid ${themeTokens.border}`, borderRadius: 2.5, overflowX: 'auto' }}>
                     <MuiTable size="small">
-                        <TableHead sx={{ bgcolor: 'rgba(0,0,0,0.25)' }}>
-                            <TableRow sx={{ '& th': { color: colors.textDim, fontWeight: 800, fontSize: '0.72rem', textTransform: 'uppercase', py: 1.2 } }}>
-                                <TableCell sx={{ width: 36 }}></TableCell>
+                        <TableHead sx={{ bgcolor: themeTokens.bgTertiary }}>
+                            <TableRow
+                                sx={{
+                                    '& th': {
+                                        color: themeTokens.textMuted,
+                                        fontWeight: 800,
+                                        fontSize: '0.71rem',
+                                        textTransform: 'uppercase',
+                                        letterSpacing: '0.04em',
+                                        py: 1.3,
+                                        borderBottom: `1px solid ${themeTokens.border}`,
+                                    },
+                                }}
+                            >
+                                <TableCell sx={{ width: 38 }} />
                                 <TableCell>Código</TableCell>
-                                <TableCell>Descripción</TableCell>
+                                <TableCell>Material</TableCell>
                                 <TableCell>Categoría</TableCell>
-                                <TableCell>Ubicaciones</TableCell>
                                 <TableCell align="right">Stock Total</TableCell>
-                                <TableCell align="right">Bultos</TableCell>
-                                <TableCell align="center">Acciones</TableCell>
+                                <TableCell align="right">Bultos / Sec.</TableCell>
+                                <TableCell align="center" sx={{ width: 150 }}>
+                                    Detalle
+                                </TableCell>
                             </TableRow>
                         </TableHead>
                         <TableBody>
                             {pagination.pageItems.map((group: any) => {
-                                const categoryName = group.item.category?.nombre || group.item.categoria || 'General';
-                                const positionsList = Array.from(group.uniquePositions as Set<string>);
                                 const isExpanded = !!expandedItemIds[group.item.id];
+                                const uPrinc = formatUnitLabel(group.item.unidadPrincipal, 'kg');
+                                const uSec = formatUnitLabel(group.item.unidadSecundaria, 'un');
 
                                 return (
-                                    <>
-                                        <TableRow 
-                                            key={group.item.id} 
-                                            onClick={() => setExpandedItemIds(prev => ({ ...prev, [group.item.id]: !prev[group.item.id] }))}
+                                    <React.Fragment key={group.item.id}>
+                                        <TableRow
+                                            onClick={() =>
+                                                setExpandedItemIds((prev) => ({ ...prev, [group.item.id]: !prev[group.item.id] }))
+                                            }
                                             className="hoverable-row"
-                                            sx={{ 
-                                                cursor: 'pointer', 
-                                                bgcolor: isExpanded ? 'rgba(255, 255, 255, 0.03)' : 'transparent',
-                                                borderBottom: isExpanded ? 'none' : `1px solid ${colors.border}`, 
-                                                '& td': { py: 1.1 } 
+                                            sx={{
+                                                cursor: 'pointer',
+                                                bgcolor: isExpanded ? themeTokens.accentSoft : 'transparent',
+                                                borderBottom: isExpanded ? 'none' : `1px solid ${themeTokens.border}`,
+                                                '& td': { py: 1.15, borderBottomColor: themeTokens.border },
                                             }}
                                         >
-                                            <TableCell align="center" onClick={(e) => { e.stopPropagation(); setExpandedItemIds(prev => ({ ...prev, [group.item.id]: !prev[group.item.id] })); }}>
-                                                <IconButton size="small" sx={{ p: 0.2, color: isExpanded ? colors.primary : colors.textDim }}>
-                                                    {isExpanded ? <KeyboardArrowUpIcon sx={{ fontSize: 20 }} /> : <KeyboardArrowDownIcon sx={{ fontSize: 20 }} />}
+                                            <TableCell align="center">
+                                                <IconButton
+                                                    size="small"
+                                                    sx={{ p: 0.25, color: isExpanded ? themeTokens.accent : themeTokens.textMuted }}
+                                                >
+                                                    {isExpanded ? (
+                                                        <KeyboardArrowUpIcon sx={{ fontSize: 20 }} />
+                                                    ) : (
+                                                        <KeyboardArrowDownIcon sx={{ fontSize: 20 }} />
+                                                    )}
                                                 </IconButton>
                                             </TableCell>
-                                            <TableCell onClick={(e) => { e.stopPropagation(); setEditItemTarget(group.item); }}>
-                                                <Tooltip title="Toca para editar ficha del material">
-                                                    <Typography sx={{ color: colors.primary, fontWeight: 800, fontSize: '0.78rem', textDecoration: 'underline dotted' }}>
+
+                                            <TableCell
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    openEditMaterial(group.item);
+                                                }}
+                                            >
+                                                <Tooltip title="Editar ficha técnica y equivalencias del material">
+                                                    <Typography
+                                                        sx={{
+                                                            color: themeTokens.accent,
+                                                            fontWeight: 800,
+                                                            fontSize: '0.8rem',
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: 0.4,
+                                                            '&:hover': { textDecoration: 'underline' },
+                                                        }}
+                                                    >
                                                         {group.item.codigoInterno}
+                                                        <EditIcon sx={{ fontSize: 12, opacity: 0.7 }} />
                                                     </Typography>
                                                 </Tooltip>
                                             </TableCell>
-                                            <TableCell sx={{ fontWeight: 700, color: '#fff', fontSize: '0.82rem' }}>
-                                                {group.item.descripcion}
-                                            </TableCell>
-                                            <TableCell sx={{ color: colors.textDim, fontSize: '0.75rem' }}>
-                                                {categoryName}
-                                            </TableCell>
+
                                             <TableCell>
-                                                {positionsList.length === 0 ? (
-                                                    <Typography variant="caption" sx={{ color: colors.textDim, fontStyle: 'italic' }}>—</Typography>
-                                                ) : (
-                                                    <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                                                        {positionsList.slice(0, 3).map((p, idx) => (
-                                                            <Chip key={idx} size="small" label={`📍 ${p}`} sx={{ fontSize: '0.68rem', height: '20px', bgcolor: 'rgba(59, 130, 246, 0.12)', color: colors.info, fontWeight: 700 }} />
-                                                        ))}
-                                                        {positionsList.length > 3 && (
-                                                            <Chip size="small" label={`+${positionsList.length - 3}`} sx={{ fontSize: '0.68rem', height: '20px' }} />
-                                                        )}
-                                                    </Box>
-                                                )}
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
+                                                    <Typography sx={{ fontWeight: 700, color: themeTokens.text, fontSize: '0.84rem' }}>
+                                                        {group.item.descripcion}
+                                                    </Typography>
+                                                    {group.hasPicking && (
+                                                        <Chip
+                                                            size="small"
+                                                            label="PICKING"
+                                                            sx={{
+                                                                height: 18,
+                                                                fontSize: '0.6rem',
+                                                                fontWeight: 900,
+                                                                bgcolor: themeTokens.pickingSoft,
+                                                                color: themeTokens.picking,
+                                                                border: `1px solid ${themeTokens.pickingBorder}`,
+                                                            }}
+                                                        />
+                                                    )}
+                                                    {group.isLowStock && (
+                                                        <Tooltip title={`Stock por debajo del mínimo (${group.item.stockMinimo} ${uPrinc})`}>
+                                                            <Chip
+                                                                size="small"
+                                                                label="Bajo mín."
+                                                                sx={{
+                                                                    height: 18,
+                                                                    fontSize: '0.6rem',
+                                                                    fontWeight: 800,
+                                                                    bgcolor: themeTokens.dangerSoft,
+                                                                    color: themeTokens.danger,
+                                                                    border: `1px solid ${themeTokens.dangerBorder}`,
+                                                                }}
+                                                            />
+                                                        </Tooltip>
+                                                    )}
+                                                </Box>
                                             </TableCell>
-                                            <TableCell align="right" sx={{ fontWeight: 900, color: '#fff', fontSize: '0.85rem' }}>
-                                                {group.metrics.kilos.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <small style={{ color: colors.textDim }}>{group.item.unidadPrincipal}</small>
+
+                                            <TableCell sx={{ color: themeTokens.textMuted, fontSize: '0.76rem', fontWeight: 600 }}>
+                                                {group.categoryName}
                                             </TableCell>
-                                            <TableCell align="right" sx={{ fontWeight: 700, color: colors.success, fontSize: '0.8rem' }}>
-                                                {group.metrics.units > 0 ? `${group.metrics.units.toLocaleString('es-AR')} ${group.item.unidadSecundaria || 'un'}` : '—'}
+
+                                            <TableCell align="right" sx={{ fontWeight: 900, color: themeTokens.text, fontSize: '0.86rem' }}>
+                                                {group.metrics.kilos.toLocaleString('es-AR', {
+                                                    minimumFractionDigits: 1,
+                                                    maximumFractionDigits: 1,
+                                                })}{' '}
+                                                <small style={{ color: themeTokens.textMuted, fontWeight: 600 }}>{uPrinc}</small>
                                             </TableCell>
+
+                                            <TableCell align="right" sx={{ fontWeight: 700, color: themeTokens.picking, fontSize: '0.8rem' }}>
+                                                {group.metrics.units > 0
+                                                    ? `${group.metrics.units.toLocaleString('es-AR')} ${uSec}`
+                                                    : '—'}
+                                            </TableCell>
+
                                             <TableCell align="center">
-                                                <Button 
-                                                    size="small" 
-                                                    variant={isExpanded ? "contained" : "outlined"} 
-                                                    onClick={(e) => { 
-                                                        e.stopPropagation(); 
-                                                        setExpandedItemIds(prev => ({ ...prev, [group.item.id]: !prev[group.item.id] })); 
+                                                <Button
+                                                    size="small"
+                                                    variant={isExpanded ? 'contained' : 'outlined'}
+                                                    disableElevation
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setExpandedItemIds((prev) => ({
+                                                            ...prev,
+                                                            [group.item.id]: !prev[group.item.id],
+                                                        }));
                                                     }}
-                                                    sx={{ 
-                                                        fontSize: '0.7rem', 
-                                                        py: 0.3, 
-                                                        px: 1.2, 
-                                                        bgcolor: isExpanded ? colors.primary : 'transparent',
-                                                        color: isExpanded ? '#000' : colors.primary, 
-                                                        borderColor: colors.primary, 
-                                                        borderRadius: 1.5, 
-                                                        fontWeight: 800,
-                                                        textTransform: 'none'
+                                                    sx={{
+                                                        fontSize: '0.72rem',
+                                                        py: 0.3,
+                                                        px: 1.3,
+                                                        bgcolor: isExpanded ? themeTokens.accent : 'transparent',
+                                                        color: isExpanded ? '#fff' : themeTokens.accent,
+                                                        borderColor: themeTokens.accentBorder,
+                                                        borderRadius: 1.8,
+                                                        fontWeight: 700,
+                                                        textTransform: 'none',
+                                                        '&:hover': {
+                                                            bgcolor: isExpanded ? themeTokens.accentHover : themeTokens.accentSoft,
+                                                            borderColor: themeTokens.accent,
+                                                        },
                                                     }}
                                                 >
-                                                    {isExpanded ? 'Ocultar' : `Ver Partidas (${group.entries.length})`}
+                                                    {isExpanded
+                                                        ? 'Ocultar'
+                                                        : `${group.entries.length} ${group.entries.length === 1 ? 'posición' : 'posiciones'}`}
                                                 </Button>
                                             </TableCell>
                                         </TableRow>
 
-                                        {/* Fila Desplegable Inline con las Partidas y Acciones Directas */}
+                                        {/* Fila Desplegada con Partidas, PICKING/FIFO y Acciones Unificadas */}
                                         {isExpanded && (
-                                            <TableRow sx={{ bgcolor: 'rgba(0,0,0,0.3)', borderBottom: `1px solid ${colors.border}` }}>
-                                                <TableCell colSpan={8} sx={{ p: 0 }}>
-                                                    <Box sx={{ p: 1.5, pl: 5, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                                                        <Typography variant="caption" sx={{ color: colors.textDim, fontWeight: 800, textTransform: 'uppercase', fontSize: '0.68rem' }}>
-                                                            Partidas y Posiciones Físicas de {group.item.codigoInterno}:
-                                                        </Typography>
+                                            <TableRow sx={{ bgcolor: themeTokens.bgTertiary }}>
+                                                <TableCell colSpan={7} sx={{ p: 0, borderBottom: `1px solid ${themeTokens.border}` }}>
+                                                    <Box sx={{ p: 1.5, pl: { xs: 2, sm: 5 }, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                                                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                                                            <Typography
+                                                                variant="caption"
+                                                                sx={{
+                                                                    color: themeTokens.textMuted,
+                                                                    fontWeight: 800,
+                                                                    textTransform: 'uppercase',
+                                                                    fontSize: '0.67rem',
+                                                                    letterSpacing: '0.05em',
+                                                                }}
+                                                            >
+                                                                Posiciones y Partidas de {group.item.codigoInterno}
+                                                            </Typography>
+                                                            {group.item.meta?.observaciones && (
+                                                                <Typography variant="caption" sx={{ color: themeTokens.textMuted, fontStyle: 'italic' }}>
+                                                                    Nota del material: {group.item.meta.observaciones}
+                                                                </Typography>
+                                                            )}
+                                                        </Box>
+
                                                         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.8 }}>
                                                             {group.entries.map((entry: any) => {
-                                                                const isOldest = entry.batch?.lotNumber === group.oldestBatchLot;
-                                                                const maxCajas = Number(entry.qtySecundaria || 0);
-                                                                const maxKilos = Number(entry.qtyPrincipal || 0);
+                                                                const isPick = isPickingPosition(entry);
+                                                                const isFifoNext = entry.id === group.fifoNextEntryId;
+                                                                const isDeleting = deletingKeys.includes(getEntryKey(entry));
+                                                                const maxSec = Number(entry.qtySecundaria || 0);
+                                                                const maxPrinc = Number(entry.qtyPrincipal || 0);
+                                                                const hasObs = Boolean(entry.batch?.observaciones?.trim());
 
                                                                 return (
-                                                                    <Paper 
+                                                                    <Paper
                                                                         key={entry.id}
                                                                         sx={{
                                                                             p: 1.2,
-                                                                            px: 1.8,
-                                                                            bgcolor: 'rgba(255,255,255,0.02)',
-                                                                            border: `1px solid ${colors.border}`,
+                                                                            px: 1.6,
+                                                                            bgcolor: themeTokens.bgSecondary,
+                                                                            border: `1px solid ${
+                                                                                isPick
+                                                                                    ? themeTokens.pickingBorder
+                                                                                    : isFifoNext
+                                                                                    ? themeTokens.fifoBorder
+                                                                                    : themeTokens.border
+                                                                            }`,
                                                                             borderRadius: 2,
                                                                             display: 'flex',
                                                                             justifyContent: 'space-between',
                                                                             alignItems: 'center',
                                                                             flexWrap: 'wrap',
-                                                                            gap: 1.5
+                                                                            gap: 1.2,
+                                                                            opacity: isDeleting ? 0.45 : 1,
                                                                         }}
                                                                     >
-                                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-                                                                            {/* Ubicación */}
-                                                                            <Chip 
-                                                                                size="small"
-                                                                                icon={<SwapHorizIcon style={{ fontSize: 14, color: colors.info }} />}
-                                                                                label={`📍 Posición: ${entry.posicion?.codigo || 'S/P'}`}
-                                                                                onClick={() => openQuickMove(entry)}
+                                                                        {/* Info Posición + Lote + Estado (solo informativo, sin duplicar Mover) */}
+                                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, flexWrap: 'wrap' }}>
+                                                                            <Box
                                                                                 sx={{
-                                                                                    bgcolor: 'rgba(59, 130, 246, 0.15)',
-                                                                                    color: colors.info,
-                                                                                    fontWeight: 800,
-                                                                                    cursor: 'pointer',
-                                                                                    border: '1px solid rgba(59, 130, 246, 0.3)',
-                                                                                    '&:hover': { bgcolor: 'rgba(59, 130, 246, 0.28)' }
+                                                                                    display: 'inline-flex',
+                                                                                    alignItems: 'center',
+                                                                                    gap: 0.6,
+                                                                                    px: 1.1,
+                                                                                    py: 0.4,
+                                                                                    borderRadius: 1.5,
+                                                                                    bgcolor: isPick
+                                                                                        ? themeTokens.pickingSoft
+                                                                                        : themeTokens.bgPrimary,
+                                                                                    border: `1px solid ${
+                                                                                        isPick ? themeTokens.pickingBorder : themeTokens.border
+                                                                                    }`,
                                                                                 }}
-                                                                            />
-                                                                            {/* Lote */}
-                                                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
-                                                                                <Typography variant="body2" sx={{ fontWeight: 800, color: '#fff' }}>
-                                                                                    Lote: {entry.batch?.lotNumber || '—'}
+                                                                            >
+                                                                                <PlaceOutlinedIcon
+                                                                                    sx={{
+                                                                                        fontSize: 15,
+                                                                                        color: isPick
+                                                                                            ? themeTokens.picking
+                                                                                            : themeTokens.textMuted,
+                                                                                    }}
+                                                                                />
+                                                                                <Typography
+                                                                                    variant="body2"
+                                                                                    sx={{
+                                                                                        fontWeight: 800,
+                                                                                        fontSize: '0.8rem',
+                                                                                        color: isPick
+                                                                                            ? themeTokens.picking
+                                                                                            : themeTokens.text,
+                                                                                    }}
+                                                                                >
+                                                                                    {entry.posicion?.codigo || 'S/P'}
                                                                                 </Typography>
-                                                                                {isOldest && (
-                                                                                    <Chip label="FIFO" size="small" sx={{ height: 16, fontSize: '0.6rem', fontWeight: 900, bgcolor: 'rgba(245, 158, 11, 0.2)', color: colors.primary }} />
-                                                                                )}
                                                                             </Box>
+
+                                                                            {renderStatusBadge(entry, isFifoNext)}
+
+                                                                            <Typography
+                                                                                variant="body2"
+                                                                                sx={{ fontWeight: 700, color: themeTokens.text, fontSize: '0.82rem' }}
+                                                                            >
+                                                                                Lote:{' '}
+                                                                                <span style={{ color: themeTokens.textAccent }}>
+                                                                                    {entry.batch?.lotNumber || '—'}
+                                                                                </span>
+                                                                            </Typography>
+
                                                                             {entry.batch?.supplier?.name && (
-                                                                                <Typography variant="caption" sx={{ color: colors.textDim }}>
+                                                                                <Typography variant="caption" sx={{ color: themeTokens.textMuted }}>
                                                                                     Prov: {entry.batch.supplier.name}
                                                                                 </Typography>
                                                                             )}
                                                                         </Box>
 
-                                                                        {/* Cantidades y Acciones Directas */}
-                                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                                                                            <Box sx={{ textAlign: 'right' }}>
-                                                                                <Typography variant="body2" sx={{ fontWeight: 900, color: '#fff' }}>
-                                                                                    {maxKilos.toFixed(1)} <small style={{ color: colors.textDim }}>{group.item.unidadPrincipal || 'kg'}</small>
+                                                                        {/* Cantidades + Botonera Operativa */}
+                                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+                                                                            <Box sx={{ textAlign: 'right', minWidth: 86 }}>
+                                                                                <Typography
+                                                                                    variant="body2"
+                                                                                    sx={{ fontWeight: 900, color: themeTokens.text, lineHeight: 1.2 }}
+                                                                                >
+                                                                                    {maxPrinc.toFixed(1)}{' '}
+                                                                                    <small style={{ color: themeTokens.textMuted, fontWeight: 600 }}>
+                                                                                        {uPrinc}
+                                                                                    </small>
                                                                                 </Typography>
-                                                                                <Typography variant="caption" sx={{ color: colors.success, fontWeight: 700, display: 'block' }}>
-                                                                                    {maxCajas > 0 ? `${maxCajas} ${group.item.unidadSecundaria || 'cajas'}` : 'Sin cajas'}
-                                                                                </Typography>
+                                                                                {maxSec > 0 && (
+                                                                                    <Typography
+                                                                                        variant="caption"
+                                                                                        sx={{ color: themeTokens.picking, fontWeight: 700, display: 'block' }}
+                                                                                    >
+                                                                                        {maxSec} {uSec}
+                                                                                    </Typography>
+                                                                                )}
                                                                             </Box>
 
-                                                                            {/* Botonera Operativa Directa (3 Clics) */}
-                                                                            <Box sx={{ display: 'flex', gap: 1 }}>
+                                                                            <Box sx={{ display: 'flex', gap: 0.7, alignItems: 'center' }}>
                                                                                 <Button
                                                                                     size="small"
                                                                                     variant="contained"
+                                                                                    disableElevation
                                                                                     startIcon={<SwapHorizIcon sx={{ fontSize: 15 }} />}
                                                                                     onClick={() => openQuickMove(entry)}
                                                                                     sx={{
-                                                                                        bgcolor: colors.info,
+                                                                                        bgcolor: themeTokens.move,
                                                                                         color: '#fff',
-                                                                                        fontWeight: 800,
-                                                                                        fontSize: '0.72rem',
+                                                                                        fontWeight: 700,
+                                                                                        fontSize: '0.73rem',
                                                                                         textTransform: 'none',
-                                                                                        py: 0.3,
+                                                                                        py: 0.35,
                                                                                         px: 1.2,
-                                                                                        borderRadius: 1.5,
-                                                                                        '&:hover': { bgcolor: '#2563eb' }
+                                                                                        borderRadius: 1.6,
+                                                                                        '&:hover': { bgcolor: themeTokens.moveHover },
                                                                                     }}
                                                                                 >
                                                                                     Mover
@@ -1520,35 +2030,118 @@ export default function DashboardDepositoPage() {
                                                                                     startIcon={<LocalShippingIcon sx={{ fontSize: 15 }} />}
                                                                                     onClick={() => openDespacho(entry)}
                                                                                     sx={{
-                                                                                        color: colors.primary,
-                                                                                        borderColor: colors.primary,
-                                                                                        fontWeight: 800,
-                                                                                        fontSize: '0.72rem',
+                                                                                        color: themeTokens.accent,
+                                                                                        borderColor: themeTokens.accentBorder,
+                                                                                        fontWeight: 700,
+                                                                                        fontSize: '0.73rem',
                                                                                         textTransform: 'none',
-                                                                                        py: 0.3,
+                                                                                        py: 0.35,
                                                                                         px: 1.2,
-                                                                                        borderRadius: 1.5,
-                                                                                        '&:hover': { bgcolor: 'rgba(245, 158, 11, 0.1)' }
+                                                                                        borderRadius: 1.6,
+                                                                                        '&:hover': {
+                                                                                            bgcolor: themeTokens.accentSoft,
+                                                                                            borderColor: themeTokens.accent,
+                                                                                        },
                                                                                     }}
                                                                                 >
                                                                                     Despachar
                                                                                 </Button>
 
-                                                                                <Tooltip title="Ajustar stock (kilos/cajas)">
+                                                                                <Tooltip title="Ajustar stock">
                                                                                     <IconButton
                                                                                         size="small"
                                                                                         onClick={() => setAdjustStockEntry(entry)}
                                                                                         sx={{
-                                                                                            p: 0.5,
-                                                                                            color: colors.textDim,
-                                                                                            border: `1px solid ${colors.border}`,
+                                                                                            p: 0.55,
+                                                                                            color: themeTokens.textMuted,
+                                                                                            border: `1px solid ${themeTokens.border}`,
                                                                                             borderRadius: 1.5,
-                                                                                            '&:hover': { color: '#fff', bgcolor: 'rgba(255,255,255,0.08)' }
+                                                                                            '&:hover': {
+                                                                                                color: themeTokens.text,
+                                                                                                bgcolor: themeTokens.bgHover,
+                                                                                            },
                                                                                         }}
                                                                                     >
-                                                                                        <EditIcon sx={{ fontSize: 16 }} />
+                                                                                        <EditIcon sx={{ fontSize: 15 }} />
                                                                                     </IconButton>
                                                                                 </Tooltip>
+
+                                                                                <Tooltip title="Reasignar partida / lote">
+                                                                                    <IconButton
+                                                                                        size="small"
+                                                                                        onClick={() => setEditLotEntry(entry)}
+                                                                                        sx={{
+                                                                                            p: 0.55,
+                                                                                            color: themeTokens.textMuted,
+                                                                                            border: `1px solid ${themeTokens.border}`,
+                                                                                            borderRadius: 1.5,
+                                                                                            '&:hover': {
+                                                                                                color: themeTokens.accent,
+                                                                                                bgcolor: themeTokens.accentSoft,
+                                                                                            },
+                                                                                        }}
+                                                                                    >
+                                                                                        <LabelOutlinedIcon sx={{ fontSize: 15 }} />
+                                                                                    </IconButton>
+                                                                                </Tooltip>
+
+                                                                                <Tooltip
+                                                                                    title={
+                                                                                        hasObs
+                                                                                            ? `Observación: ${entry.batch.observaciones}`
+                                                                                            : 'Agregar observación a la partida'
+                                                                                    }
+                                                                                >
+                                                                                    <IconButton
+                                                                                        size="small"
+                                                                                        onClick={() =>
+                                                                                            setObsModal({
+                                                                                                open: true,
+                                                                                                batchId: entry.batch?.id,
+                                                                                                text: entry.batch?.observaciones || '',
+                                                                                            })
+                                                                                        }
+                                                                                        sx={{
+                                                                                            p: 0.55,
+                                                                                            color: hasObs
+                                                                                                ? themeTokens.fifo
+                                                                                                : themeTokens.textMuted,
+                                                                                            bgcolor: hasObs
+                                                                                                ? themeTokens.fifoSoft
+                                                                                                : 'transparent',
+                                                                                            border: `1px solid ${
+                                                                                                hasObs
+                                                                                                    ? themeTokens.fifoBorder
+                                                                                                    : themeTokens.border
+                                                                                            }`,
+                                                                                            borderRadius: 1.5,
+                                                                                        }}
+                                                                                    >
+                                                                                        <CommentOutlinedIcon sx={{ fontSize: 15 }} />
+                                                                                    </IconButton>
+                                                                                </Tooltip>
+
+                                                                                {isAdmin && (
+                                                                                    <Tooltip title="Eliminar línea de stock">
+                                                                                        <IconButton
+                                                                                            size="small"
+                                                                                            onClick={() => handleDeleteLine(entry)}
+                                                                                            sx={{
+                                                                                                p: 0.55,
+                                                                                                color: themeTokens.textMuted,
+                                                                                                border: `1px solid ${themeTokens.border}`,
+                                                                                                borderRadius: 1.5,
+                                                                                                '&:hover': {
+                                                                                                    color: themeTokens.danger,
+                                                                                                    borderColor: themeTokens.dangerBorder,
+                                                                                                    bgcolor: themeTokens.dangerSoft,
+                                                                                                },
+                                                                                            }}
+                                                                                        >
+                                                                                            <DeleteOutlineIcon sx={{ fontSize: 15 }} />
+                                                                                        </IconButton>
+                                                                                    </Tooltip>
+                                                                                )}
                                                                             </Box>
                                                                         </Box>
                                                                     </Paper>
@@ -1559,12 +2152,13 @@ export default function DashboardDepositoPage() {
                                                 </TableCell>
                                             </TableRow>
                                         )}
-                                    </>
+                                    </React.Fragment>
                                 );
                             })}
                         </TableBody>
                     </MuiTable>
-                    <Box sx={{ p: 1, display: 'flex', justifyContent: 'flex-end', borderTop: `1px solid ${colors.border}` }}>
+
+                    <Box sx={{ p: 1, display: 'flex', justifyContent: 'flex-end', borderTop: `1px solid ${themeTokens.border}` }}>
                         <PaginationControls
                             count={groupedData.length}
                             page={pagination.page}
@@ -1576,266 +2170,302 @@ export default function DashboardDepositoPage() {
                 </Paper>
             )}
 
-            {/* FAB para Mobile */}
+            {/* FAB Mobile */}
             {isMobile && (
-                <Fab 
-                    color="primary" 
-                    onClick={() => setQuickAddModal(true)} 
-                    sx={{ position: 'fixed', bottom: 20, right: 20, bgcolor: colors.primary, color: '#000', zIndex: 100 }}
+                <Fab
+                    onClick={() => setQuickAddModal(true)}
+                    sx={{
+                        position: 'fixed',
+                        bottom: 20,
+                        right: 20,
+                        bgcolor: themeTokens.accent,
+                        color: '#fff',
+                        zIndex: 100,
+                        '&:hover': { bgcolor: themeTokens.accentHover },
+                    }}
                 >
                     <AddIcon />
                 </Fab>
             )}
 
-            {/* Listado de Posiciones / Detalle de Material (Emerge desde abajo como Bottom Sheet - Fullscreen en Mobile) */}
+            {/* Drawer Detalle de Material (desde Vista Tarjetas) */}
             {detailGroup && (
-                <Drawer 
+                <Drawer
                     anchor="bottom"
-                    open={!!detailGroupId} 
+                    open={!!detailGroupId}
                     onClose={() => setDetailGroupId(null)}
                     PaperProps={{
                         sx: {
-                            bgcolor: colors.bg,
-                            color: colors.text,
-                            borderTop: { xs: 'none', sm: `2px solid ${colors.primary}` },
-                            borderRadius: { xs: 0, sm: '24px 24px 0 0' },
+                            bgcolor: themeTokens.bgSecondary,
+                            color: themeTokens.text,
+                            borderTop: { xs: 'none', sm: `2px solid ${themeTokens.accent}` },
+                            borderRadius: { xs: 0, sm: '20px 20px 0 0' },
                             p: { xs: 1.5, sm: 3 },
-                            pb: { xs: 2, sm: 4 },
+                            pb: { xs: 2, sm: 3.5 },
                             height: { xs: '100vh', sm: 'auto' },
                             maxHeight: { xs: '100vh', sm: '88vh' },
-                            maxWidth: { xs: '100%', sm: 1040 },
+                            maxWidth: { xs: '100%', sm: 1080 },
                             margin: '0 auto',
                             width: '100%',
-                            boxShadow: '0 -10px 40px rgba(0,0,0,0.8)',
+                            boxShadow: '0 -12px 44px rgba(0,0,0,0.45)',
                             outline: 'none',
                             display: 'flex',
-                            flexDirection: 'column'
-                        }
+                            flexDirection: 'column',
+                        },
                     }}
                 >
-                    {/* Tirita / drag pill superior (solo en desktop) */}
-                    <Box sx={{ display: { xs: 'none', sm: 'block' }, width: 44, height: 4, bgcolor: 'rgba(255,255,255,0.2)', borderRadius: 2, mx: 'auto', mb: 2 }} />
+                    <Box
+                        sx={{
+                            display: { xs: 'none', sm: 'block' },
+                            width: 44,
+                            height: 4,
+                            bgcolor: themeTokens.borderStrong,
+                            borderRadius: 2,
+                            mx: 'auto',
+                            mb: 2,
+                        }}
+                    />
 
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2, flexShrink: 0 }}>
                         <Box sx={{ flex: 1, pr: 1 }}>
-                            <Typography 
-                                variant="caption" 
-                                onClick={() => setEditItemTarget(detailGroup.item)}
-                                sx={{ color: colors.primary, fontWeight: 800, cursor: 'pointer', textDecoration: 'underline dotted' }}
+                            <Typography
+                                variant="caption"
+                                onClick={() => openEditMaterial(detailGroup.item)}
+                                sx={{
+                                    color: themeTokens.accent,
+                                    fontWeight: 800,
+                                    cursor: 'pointer',
+                                    '&:hover': { textDecoration: 'underline' },
+                                }}
                             >
                                 {detailGroup.item.codigoInterno} ✎
                             </Typography>
-                            <Typography variant="h6" sx={{ fontWeight: 900, color: '#fff', lineHeight: 1.2, fontSize: { xs: '1.05rem', sm: '1.25rem' } }}>
+                            <Typography variant="h6" sx={{ fontWeight: 900, color: themeTokens.text, lineHeight: 1.2 }}>
                                 {detailGroup.item.descripcion}
                             </Typography>
-                            <Typography variant="caption" sx={{ color: colors.textDim, display: 'block', mt: 0.3 }}>
-                                Prov: <strong style={{ color: '#fff' }}>{detailGroup.supplier?.name || '—'}</strong> • Cat: <strong style={{ color: '#fff' }}>{detailGroup.item.category?.nombre || 'General'}</strong>
+                            <Typography variant="caption" sx={{ color: themeTokens.textMuted, display: 'block', mt: 0.3 }}>
+                                Prov: <strong style={{ color: themeTokens.textSecondary }}>{detailGroup.supplier?.name || '—'}</strong> • Cat:{' '}
+                                <strong style={{ color: themeTokens.textSecondary }}>{detailGroup.categoryName}</strong>
                             </Typography>
                         </Box>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <Chip 
-                                label={`Total: ${detailGroup.metrics.kilos.toLocaleString('es-AR', { minimumFractionDigits: 1 })} ${detailGroup.item.unidadPrincipal || 'kg'}`}
-                                sx={{ bgcolor: 'rgba(245, 158, 11, 0.15)', color: colors.primary, fontWeight: 800, fontSize: { xs: '0.72rem', sm: '0.78rem' } }}
-                            />
-                            <IconButton 
-                                onClick={() => setDetailGroupId(null)} 
-                                sx={{ 
-                                    color: colors.textDim,
-                                    bgcolor: 'rgba(255,255,255,0.06)',
-                                    '&:hover': { bgcolor: 'rgba(255,255,255,0.15)', color: '#fff' }
+                            <Chip
+                                label={`Total: ${detailGroup.metrics.kilos.toLocaleString('es-AR', { minimumFractionDigits: 1 })} ${formatUnitLabel(detailGroup.item.unidadPrincipal, 'kg')}`}
+                                sx={{
+                                    bgcolor: themeTokens.accentSoft,
+                                    color: themeTokens.textAccent,
+                                    border: `1px solid ${themeTokens.accentBorder}`,
+                                    fontWeight: 800,
+                                    fontSize: '0.76rem',
                                 }}
-                            >
+                            />
+                            <IconButton onClick={() => setDetailGroupId(null)} sx={{ color: themeTokens.textMuted }}>
                                 <CloseIcon />
                             </IconButton>
                         </Box>
                     </Box>
-                    
-                    {detailGroup.entries.length === 0 ? (
-                        <Box sx={{ p: { xs: 3, sm: 5 }, textAlign: 'center', bgcolor: 'rgba(255,255,255,0.02)', borderRadius: 2.5, border: `1px dashed ${colors.border}`, my: 'auto' }}>
-                            <Typography variant="body1" sx={{ color: '#fff', fontWeight: 800, mb: 0.5 }}>
-                                Material sin stock físico
-                            </Typography>
-                            <Typography variant="body2" sx={{ color: colors.textDim, mb: 2.5, maxWidth: 420, mx: 'auto' }}>
-                                Este material forma parte del catálogo pero actualmente no posee pallets ni partidas en este depósito.
-                            </Typography>
-                            <Button 
-                                variant="contained" 
-                                startIcon={<AddIcon />} 
-                                onClick={() => {
-                                    setDetailGroupId(null);
-                                    setQaItem(detailGroup.item.id);
-                                    setQaSupplier(detailGroup.supplier?.id || '');
-                                    setQuickAddModal(true);
-                                }}
-                                sx={{ bgcolor: colors.primary, color: '#000', fontWeight: 800, borderRadius: 2, px: 2.5 }}
-                            >
-                                Cargar Stock de este Material
-                            </Button>
-                        </Box>
-                    ) : (
-                        <TableContainer sx={{ 
-                            flex: 1, 
-                            maxHeight: { xs: 'calc(100vh - 130px)', sm: 480 }, 
-                            overflowY: 'auto', 
-                            border: `1px solid ${colors.border}`, 
-                            borderRadius: 2 
-                        }}>
-                            <MuiTable size="small" stickyHeader>
-                                <TableHead>
-                                    <TableRow sx={{ '& th': { bgcolor: '#161922', color: colors.textDim, fontWeight: 800, fontSize: '0.72rem', textTransform: 'uppercase' } }}>
-                                        <TableCell>Ubicación</TableCell>
-                                        <TableCell>Lote / Partida</TableCell>
-                                        <TableCell align="right">Kilos</TableCell>
-                                        <TableCell align="right">Bultos</TableCell>
-                                        <TableCell align="center">Despacho</TableCell>
-                                    </TableRow>
-                                </TableHead>
-                                <TableBody>
-                                    {detailGroup.entries.map((entry: any) => {
-                                        const isOldest = entry.batch?.lotNumber === detailGroup.oldestBatchLot;
-                                        const isDeleting = deletingKeys.includes(getEntryKey(entry));
 
-                                        return (
-                                            <TableRow key={entry.id} sx={{ opacity: isDeleting ? 0.5 : 1, '& td': { color: '#fff', py: 1.2 } }}>
-                                                {/* 1. Posición: Al tocarla abre directamente el módulo de mover mercadería */}
-                                                <TableCell>
-                                                    <Tooltip title="Toca para mover o reubicar este pallet a otra posición">
-                                                        <Chip 
-                                                            icon={<SwapHorizIcon style={{ fontSize: 15, color: colors.info }} />}
-                                                            label={entry.posicion?.codigo || 'S/P'}
-                                                            onClick={() => openQuickMove(entry)}
-                                                            clickable
-                                                            sx={{ 
-                                                                bgcolor: 'rgba(59, 130, 246, 0.15)', 
-                                                                color: colors.info, 
-                                                                fontWeight: 800, 
-                                                                fontSize: '0.78rem',
-                                                                border: `1px solid rgba(59, 130, 246, 0.3)`,
-                                                                cursor: 'pointer',
-                                                                minHeight: '30px',
-                                                                '&:hover': { bgcolor: 'rgba(59, 130, 246, 0.28)' }
-                                                            }}
+                    <TableContainer
+                        sx={{
+                            flex: 1,
+                            maxHeight: { xs: 'calc(100vh - 140px)', sm: 480 },
+                            overflowY: 'auto',
+                            border: `1px solid ${themeTokens.border}`,
+                            borderRadius: 2,
+                        }}
+                    >
+                        <MuiTable size="small" stickyHeader>
+                            <TableHead>
+                                <TableRow
+                                    sx={{
+                                        '& th': {
+                                            bgcolor: themeTokens.bgTertiary,
+                                            color: themeTokens.textMuted,
+                                            fontWeight: 800,
+                                            fontSize: '0.71rem',
+                                            textTransform: 'uppercase',
+                                        },
+                                    }}
+                                >
+                                    <TableCell>Ubicación</TableCell>
+                                    <TableCell>Lote / Partida</TableCell>
+                                    <TableCell align="right">{formatUnitLabel(detailGroup.item.unidadPrincipal, 'Cantidad')}</TableCell>
+                                    <TableCell align="right">{formatUnitLabel(detailGroup.item.unidadSecundaria, 'Bultos')}</TableCell>
+                                    <TableCell align="right">Acciones</TableCell>
+                                </TableRow>
+                            </TableHead>
+                            <TableBody>
+                                {detailGroup.entries.map((entry: any) => {
+                                    const isPick = isPickingPosition(entry);
+                                    const isFifoNext = entry.id === detailGroup.fifoNextEntryId;
+                                    const isDeleting = deletingKeys.includes(getEntryKey(entry));
+                                    const uPrinc = formatUnitLabel(detailGroup.item.unidadPrincipal, 'kg');
+                                    const uSec = formatUnitLabel(detailGroup.item.unidadSecundaria, 'un');
+                                    const hasObs = Boolean(entry.batch?.observaciones?.trim());
+
+                                    return (
+                                        <TableRow
+                                            key={entry.id}
+                                            sx={{
+                                                opacity: isDeleting ? 0.5 : 1,
+                                                '& td': { color: themeTokens.text, py: 1.15, borderBottomColor: themeTokens.border },
+                                            }}
+                                        >
+                                            <TableCell>
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
+                                                    <Box
+                                                        sx={{
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: 0.5,
+                                                            px: 1,
+                                                            py: 0.35,
+                                                            borderRadius: 1.5,
+                                                            bgcolor: isPick ? themeTokens.pickingSoft : themeTokens.bgPrimary,
+                                                            border: `1px solid ${isPick ? themeTokens.pickingBorder : themeTokens.border}`,
+                                                        }}
+                                                    >
+                                                        <PlaceOutlinedIcon
+                                                            sx={{ fontSize: 14, color: isPick ? themeTokens.picking : themeTokens.textMuted }}
                                                         />
-                                                    </Tooltip>
-                                                </TableCell>
-
-                                                {/* 2. Lote con manipulación directa: tocarlo cambia o acopla la partida */}
-                                                <TableCell>
-                                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-                                                        <Tooltip title="Toca para renombrar, corregir o acoplar esta partida">
-                                                            <Typography 
-                                                                variant="body2" 
-                                                                onClick={() => setEditLotEntry(entry)}
-                                                                sx={{ 
-                                                                    cursor: 'pointer', 
-                                                                    textDecoration: 'underline dotted', 
-                                                                    color: isOldest ? colors.primary : '#fff', 
-                                                                    fontWeight: isOldest ? 800 : 600,
-                                                                    '&:hover': { color: colors.primary }
-                                                                }}
-                                                            >
-                                                                {entry.batch?.lotNumber} ✎
-                                                            </Typography>
-                                                        </Tooltip>
-                                                        {isOldest && (
-                                                            <Tooltip title="Partida más antigua de este material en stock (Prioridad de salida FIFO)">
-                                                                <Chip label="FIFO" size="small" sx={{ height: '18px', fontSize: '0.62rem', fontWeight: 900, bgcolor: 'rgba(245, 158, 11, 0.2)', color: colors.primary }} />
-                                                            </Tooltip>
-                                                        )}
-                                                        {entry.batch?.observaciones && (
-                                                            <Tooltip title={`Observación: ${entry.batch.observaciones}. Toca para editar nota.`}>
-                                                                <IconButton 
-                                                                    size="small" 
-                                                                    onClick={() => setObsModal({ open: true, batchId: entry.batch?.id, text: entry.batch?.observaciones || '' })}
-                                                                    sx={{ p: 0.2, color: colors.primary }}
-                                                                >
-                                                                    <WarningAmberIcon sx={{ fontSize: 16 }} />
-                                                                </IconButton>
-                                                            </Tooltip>
-                                                        )}
-                                                    </Box>
-                                                </TableCell>
-
-                                                {/* 3. Kilos con manipulación directa: tocarlo abre ajuste de peso */}
-                                                <TableCell align="right">
-                                                    <Tooltip title="Toca para ajustar o corregir el pesaje de este pallet">
-                                                        <Typography 
-                                                            variant="body2" 
-                                                            onClick={() => setAdjustStockEntry(entry)}
-                                                            sx={{ 
-                                                                cursor: 'pointer', 
-                                                                textDecoration: 'underline dotted', 
-                                                                color: colors.primary, 
+                                                        <Typography
+                                                            variant="body2"
+                                                            sx={{
                                                                 fontWeight: 800,
-                                                                '&:hover': { color: '#fbbf24' }
+                                                                fontSize: '0.78rem',
+                                                                color: isPick ? themeTokens.picking : themeTokens.text,
                                                             }}
                                                         >
-                                                            {Number(entry.qtyPrincipal).toFixed(1)} <small style={{ color: colors.textDim }}>{detailGroup.item.unidadPrincipal}</small> ✎
+                                                            {entry.posicion?.codigo || 'S/P'}
                                                         </Typography>
-                                                    </Tooltip>
-                                                </TableCell>
+                                                    </Box>
+                                                    {renderStatusBadge(entry, isFifoNext)}
+                                                </Box>
+                                            </TableCell>
 
-                                                {/* 4. Bultos con manipulación directa */}
-                                                <TableCell align="right">
-                                                    {entry.qtySecundaria ? (
-                                                        <Tooltip title="Toca para ajustar la cantidad de bultos">
-                                                            <Typography 
-                                                                variant="body2" 
-                                                                onClick={() => setAdjustStockEntry(entry)}
-                                                                sx={{ 
-                                                                    cursor: 'pointer', 
-                                                                    textDecoration: 'underline dotted', 
-                                                                    color: colors.success, 
-                                                                    fontWeight: 700,
-                                                                    '&:hover': { color: '#34d399' }
-                                                                }}
-                                                            >
-                                                                {entry.qtySecundaria} <small style={{ color: colors.textDim }}>{detailGroup.item.unidadSecundaria}</small> ✎
-                                                            </Typography>
-                                                        </Tooltip>
-                                                    ) : (
-                                                        <Typography 
-                                                            variant="caption" 
-                                                            onClick={() => setAdjustStockEntry(entry)}
-                                                            sx={{ color: colors.textDim, cursor: 'pointer', textDecoration: 'underline dotted', '&:hover': { color: '#fff' } }}
-                                                        >
-                                                            + Bultos ✎
-                                                        </Typography>
-                                                    )}
-                                                </TableCell>
+                                            <TableCell>
+                                                <Typography
+                                                    variant="body2"
+                                                    onClick={() => setEditLotEntry(entry)}
+                                                    sx={{
+                                                        cursor: 'pointer',
+                                                        fontWeight: 700,
+                                                        color: themeTokens.textAccent,
+                                                        '&:hover': { textDecoration: 'underline' },
+                                                    }}
+                                                >
+                                                    {entry.batch?.lotNumber || '—'} ✎
+                                                </Typography>
+                                            </TableCell>
 
-                                                {/* 5. Camioncito para Remito de Salida */}
-                                                <TableCell align="center">
-                                                    <Tooltip title="Despachar con Remito de Salida">
-                                                        <IconButton 
-                                                            size="small" 
-                                                            onClick={() => openDespacho(entry)} 
-                                                            sx={{ 
-                                                                color: colors.primary, 
-                                                                bgcolor: 'rgba(245, 158, 11, 0.12)', 
-                                                                border: '1px solid rgba(245, 158, 11, 0.25)',
-                                                                '&:hover': { 
-                                                                    bgcolor: 'rgba(245, 158, 11, 0.28)',
-                                                                    transform: 'scale(1.08)'
-                                                                },
-                                                                transition: 'all 0.15s ease'
+                                            <TableCell align="right">
+                                                <Typography variant="body2" sx={{ fontWeight: 800, color: themeTokens.text }}>
+                                                    {Number(entry.qtyPrincipal).toFixed(1)}{' '}
+                                                    <small style={{ color: themeTokens.textMuted }}>{uPrinc}</small>
+                                                </Typography>
+                                            </TableCell>
+
+                                            <TableCell align="right">
+                                                <Typography variant="body2" sx={{ fontWeight: 700, color: themeTokens.picking }}>
+                                                    {entry.qtySecundaria ? `${entry.qtySecundaria} ${uSec}` : '—'}
+                                                </Typography>
+                                            </TableCell>
+
+                                            <TableCell align="right">
+                                                <Box sx={{ display: 'inline-flex', gap: 0.6, alignItems: 'center' }}>
+                                                    <Button
+                                                        size="small"
+                                                        variant="contained"
+                                                        disableElevation
+                                                        startIcon={<SwapHorizIcon sx={{ fontSize: 14 }} />}
+                                                        onClick={() => openQuickMove(entry)}
+                                                        sx={{
+                                                            bgcolor: themeTokens.move,
+                                                            color: '#fff',
+                                                            fontWeight: 700,
+                                                            fontSize: '0.72rem',
+                                                            textTransform: 'none',
+                                                            py: 0.25,
+                                                            px: 1,
+                                                            borderRadius: 1.5,
+                                                            '&:hover': { bgcolor: themeTokens.moveHover },
+                                                        }}
+                                                    >
+                                                        Mover
+                                                    </Button>
+                                                    <Tooltip title="Despachar">
+                                                        <IconButton
+                                                            size="small"
+                                                            onClick={() => openDespacho(entry)}
+                                                            sx={{
+                                                                color: themeTokens.accent,
+                                                                border: `1px solid ${themeTokens.accentBorder}`,
+                                                                borderRadius: 1.5,
                                                             }}
                                                         >
-                                                            <LocalShippingIcon sx={{ fontSize: 18 }} />
+                                                            <LocalShippingIcon sx={{ fontSize: 16 }} />
                                                         </IconButton>
                                                     </Tooltip>
-                                                </TableCell>
-                                            </TableRow>
-                                        );
-                                    })}
-                                </TableBody>
-                            </MuiTable>
-                        </TableContainer>
-                    )}
+                                                    <Tooltip title="Ajustar stock">
+                                                        <IconButton
+                                                            size="small"
+                                                            onClick={() => setAdjustStockEntry(entry)}
+                                                            sx={{
+                                                                color: themeTokens.textMuted,
+                                                                border: `1px solid ${themeTokens.border}`,
+                                                                borderRadius: 1.5,
+                                                            }}
+                                                        >
+                                                            <EditIcon sx={{ fontSize: 15 }} />
+                                                        </IconButton>
+                                                    </Tooltip>
+                                                    <Tooltip title={hasObs ? `Nota: ${entry.batch.observaciones}` : 'Observación'}>
+                                                        <IconButton
+                                                            size="small"
+                                                            onClick={() =>
+                                                                setObsModal({
+                                                                    open: true,
+                                                                    batchId: entry.batch?.id,
+                                                                    text: entry.batch?.observaciones || '',
+                                                                })
+                                                            }
+                                                            sx={{
+                                                                color: hasObs ? themeTokens.fifo : themeTokens.textMuted,
+                                                                border: `1px solid ${hasObs ? themeTokens.fifoBorder : themeTokens.border}`,
+                                                                borderRadius: 1.5,
+                                                            }}
+                                                        >
+                                                            <CommentOutlinedIcon sx={{ fontSize: 15 }} />
+                                                        </IconButton>
+                                                    </Tooltip>
+                                                    {isAdmin && (
+                                                        <Tooltip title="Eliminar línea">
+                                                            <IconButton
+                                                                size="small"
+                                                                onClick={() => handleDeleteLine(entry)}
+                                                                sx={{
+                                                                    color: themeTokens.textMuted,
+                                                                    border: `1px solid ${themeTokens.border}`,
+                                                                    borderRadius: 1.5,
+                                                                    '&:hover': { color: themeTokens.danger },
+                                                                }}
+                                                            >
+                                                                <DeleteOutlineIcon sx={{ fontSize: 15 }} />
+                                                            </IconButton>
+                                                        </Tooltip>
+                                                    )}
+                                                </Box>
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                            </TableBody>
+                        </MuiTable>
+                    </TableContainer>
                 </Drawer>
             )}
 
-            {/* Hoja Táctil de Acciones Unificada para Ubicación */}
+            {/* Modales Unificados */}
             <PositionActionSheet
                 open={!!actionSheetEntry}
                 onClose={() => setActionSheetEntry(null)}
@@ -1849,7 +2479,6 @@ export default function DashboardDepositoPage() {
                 onDelete={(e) => handleDeleteLine(e)}
             />
 
-            {/* Diálogo Seguro de Ajuste de Stock (Reemplaza prompt) */}
             <AdjustStockDialog
                 open={!!adjustStockEntry}
                 onClose={() => setAdjustStockEntry(null)}
@@ -1857,7 +2486,6 @@ export default function DashboardDepositoPage() {
                 onConfirm={handleConfirmAdjustQty}
             />
 
-            {/* Diálogo Seguro de Reasignación de Lote (Reemplaza prompt) */}
             <EditLotDialog
                 open={!!editLotEntry}
                 onClose={() => setEditLotEntry(null)}
@@ -1865,7 +2493,6 @@ export default function DashboardDepositoPage() {
                 onConfirm={handleConfirmReassignBatch}
             />
 
-            {/* Diálogo para Editar Ficha de Material */}
             {editItemTarget && (
                 <CreateItemDialog
                     open={!!editItemTarget}
@@ -1873,66 +2500,78 @@ export default function DashboardDepositoPage() {
                     editTarget={editItemTarget}
                     depositoId={depotId}
                     onSuccess={() => {
-                        setFeedbackToast({ msg: '✅ Ficha del material actualizada', severity: 'success' });
+                        setFeedbackToast({ msg: 'Ficha del material actualizada', severity: 'success' });
                         setEditItemTarget(null);
                     }}
                 />
             )}
 
-            {/* Modal Rediseñado de Movimiento de Mercadería / Pallet Completo */}
+            {/* Modal Mover Mercadería / Pallet Completo */}
             {moveModal && moveEntry && (
                 <Dialog
                     open={moveModal}
-                    onClose={() => { if (!isMovingStock) { setMoveModal(false); setMoveEntry(null); } }}
+                    onClose={() => {
+                        if (!isMovingStock) {
+                            setMoveModal(false);
+                            setMoveEntry(null);
+                        }
+                    }}
                     fullScreen={isMobile}
                     maxWidth="md"
                     fullWidth
                     PaperProps={{
                         sx: {
-                            bgcolor: colors.bg,
-                            color: colors.text,
-                            border: { xs: 'none', sm: `1px solid ${colors.info}` },
-                            borderRadius: { xs: 0, sm: 3.5 },
-                            boxShadow: '0 16px 48px rgba(0,0,0,0.8)',
-                            outline: 'none',
+                            bgcolor: themeTokens.bgSecondary,
+                            color: themeTokens.text,
+                            border: { xs: 'none', sm: `1px solid ${themeTokens.border}` },
+                            borderRadius: { xs: 0, sm: 3 },
                             maxHeight: { xs: '100vh', sm: '92vh' },
                             display: 'flex',
-                            flexDirection: 'column'
-                        }
+                            flexDirection: 'column',
+                        },
                     }}
                 >
-                    {/* Header */}
-                    <DialogTitle sx={{ p: { xs: 2, sm: 2.5 }, pb: 1.5, display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `1px solid ${colors.border}` }}>
+                    <DialogTitle
+                        sx={{
+                            p: { xs: 2, sm: 2.5 },
+                            pb: 1.5,
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            borderBottom: `1px solid ${themeTokens.border}`,
+                        }}
+                    >
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2 }}>
-                            <SwapHorizIcon sx={{ color: colors.info, fontSize: '1.8rem' }} />
+                            <SwapHorizIcon sx={{ color: themeTokens.move, fontSize: '1.6rem' }} />
                             <Box>
-                                <Typography variant="h6" sx={{ fontWeight: 900, color: '#fff', lineHeight: 1.15 }}>
+                                <Typography variant="h6" sx={{ fontWeight: 800, color: themeTokens.text, lineHeight: 1.15, fontSize: '1.05rem' }}>
                                     Mover Mercadería / Pallet
                                 </Typography>
-                                <Typography variant="caption" sx={{ color: colors.textDim }}>
-                                    Transferencia de ubicación entre racks y posiciones
+                                <Typography variant="caption" sx={{ color: themeTokens.textMuted }}>
+                                    Transferencia de ubicación entre posiciones o depósitos
                                 </Typography>
                             </Box>
                         </Box>
-                        <IconButton onClick={() => { setMoveModal(false); setMoveEntry(null); }} sx={{ color: colors.textDim }}>
+                        <IconButton onClick={() => { setMoveModal(false); setMoveEntry(null); }} sx={{ color: themeTokens.textMuted }}>
                             <CloseIcon />
                         </IconButton>
                     </DialogTitle>
 
-                    {/* Content */}
-                    <DialogContent sx={{ p: { xs: 2, sm: 2.5 }, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-                        
-                        {/* 1. SECCIÓN ORIGEN: Lo que sacás */}
-                        <Box sx={{ p: 2, bgcolor: 'rgba(255,255,255,0.02)', borderRadius: 3, border: `1px solid ${colors.border}` }}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 1.5 }}>
+                    <DialogContent sx={{ p: { xs: 2, sm: 2.5 }, display: 'flex', flexDirection: 'column', gap: 2.2 }}>
+                        {/* 1. ORIGEN */}
+                        <Box sx={{ p: 2, bgcolor: themeTokens.bgTertiary, borderRadius: 2.5, border: `1px solid ${themeTokens.border}` }}>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 1.2 }}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                    <Typography variant="subtitle2" sx={{ color: colors.info, fontWeight: 900, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: '0.5px' }}>
-                                        📍 Origen: Posición {moveEntry.posicion?.codigo || 'S/P'}
+                                    <Typography
+                                        variant="subtitle2"
+                                        sx={{ color: themeTokens.move, fontWeight: 800, textTransform: 'uppercase', fontSize: '0.73rem' }}
+                                    >
+                                        1. Origen: Posición {moveEntry.posicion?.codigo || 'S/P'}
                                     </Typography>
-                                    <Chip 
-                                        size="small" 
-                                        label={`${originStockItems.length} ${originStockItems.length === 1 ? 'lote' : 'lotes'} en pallet`} 
-                                        sx={{ height: 20, fontSize: '0.68rem', fontWeight: 800, bgcolor: 'rgba(59, 130, 246, 0.15)', color: colors.info }} 
+                                    <Chip
+                                        size="small"
+                                        label={`${originStockItems.length} ${originStockItems.length === 1 ? 'lote' : 'lotes'}`}
+                                        sx={{ height: 20, fontSize: '0.67rem', fontWeight: 800, bgcolor: themeTokens.moveSoft, color: themeTokens.move }}
                                     />
                                 </Box>
                                 {originStockItems.length > 1 && (
@@ -1941,17 +2580,13 @@ export default function DashboardDepositoPage() {
                                         variant="outlined"
                                         startIcon={<FlashOnIcon sx={{ fontSize: 14 }} />}
                                         onClick={handleToggleAllLinesOrTarget}
-                                        sx={{ 
-                                            color: allLinesSelected ? colors.info : colors.primary, 
-                                            borderColor: allLinesSelected ? colors.info : colors.primary, 
-                                            fontWeight: 800, 
-                                            fontSize: '0.72rem', 
+                                        sx={{
+                                            color: allLinesSelected ? themeTokens.move : themeTokens.accent,
+                                            borderColor: allLinesSelected ? themeTokens.moveBorder : themeTokens.accentBorder,
+                                            fontWeight: 700,
+                                            fontSize: '0.72rem',
                                             textTransform: 'none',
-                                            py: 0.3,
-                                            px: 1.2,
-                                            borderRadius: 2,
-                                            bgcolor: allLinesSelected ? 'rgba(59, 130, 246, 0.08)' : 'rgba(245, 158, 11, 0.08)',
-                                            '&:hover': { bgcolor: allLinesSelected ? 'rgba(59, 130, 246, 0.2)' : 'rgba(245, 158, 11, 0.2)' }
+                                            borderRadius: 1.8,
                                         }}
                                     >
                                         {allLinesSelected ? 'Solo ítem seleccionado' : 'Mover Todo el Pallet'}
@@ -1959,130 +2594,152 @@ export default function DashboardDepositoPage() {
                                 )}
                             </Box>
 
-                            <Typography variant="caption" sx={{ color: colors.textDim, display: 'block', mb: 1.5, fontSize: '0.72rem' }}>
-                                Seleccioná y confirmá las cantidades a transferir de este pallet:
-                            </Typography>
-
-                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.2, maxHeight: { xs: 260, sm: 300 }, overflowY: 'auto', pr: 0.5 }}>
+                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.1, maxHeight: { xs: 260, sm: 300 }, overflowY: 'auto', pr: 0.5 }}>
                                 {originStockItems.map((entry: any) => {
-                                    const lineState = moveItemsState[entry.id] || { selected: false, kilos: '', cajas: '', isManualKilos: false };
+                                    const lineState = moveItemsState[entry.id] || {
+                                        selected: false,
+                                        kilos: '',
+                                        cajas: '',
+                                        isManualKilos: false,
+                                    };
                                     const isSelected = !!lineState.selected;
-                                    const maxKilos = Number(entry.qtyPrincipal || 0);
-                                    const maxCajas = Number(entry.qtySecundaria || 0);
+                                    const maxPrinc = Number(entry.qtyPrincipal || 0);
+                                    const maxSec = Number(entry.qtySecundaria || 0);
+                                    const uPrinc = formatUnitLabel(entry.batch?.item?.unidadPrincipal, 'kg');
+                                    const uSec = formatUnitLabel(entry.batch?.item?.unidadSecundaria, 'bultos');
 
                                     return (
-                                        <Box 
-                                            key={entry.id} 
-                                            sx={{ 
-                                                p: 1.5, 
-                                                borderRadius: 2.5, 
-                                                border: `1px solid ${isSelected ? 'rgba(59, 130, 246, 0.5)' : colors.border}`,
-                                                bgcolor: isSelected ? 'rgba(59, 130, 246, 0.08)' : 'rgba(255,255,255,0.02)',
-                                                transition: 'all 0.15s ease'
+                                        <Box
+                                            key={entry.id}
+                                            sx={{
+                                                p: 1.5,
+                                                borderRadius: 2,
+                                                border: `1px solid ${isSelected ? themeTokens.moveBorder : themeTokens.border}`,
+                                                bgcolor: isSelected ? themeTokens.moveSoft : themeTokens.bgSecondary,
                                             }}
                                         >
-                                            <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1 }}>
-                                                <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, flex: 1 }}>
-                                                    <Checkbox 
-                                                        size="small"
-                                                        checked={isSelected}
-                                                        onChange={() => handleLineToggle(entry.id)}
-                                                        sx={{ p: 0.2, mt: 0.2, color: colors.textDim, '&.Mui-checked': { color: colors.info } }}
-                                                    />
-                                                    <Box sx={{ flex: 1 }}>
-                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                                                            <Typography variant="caption" sx={{ color: colors.primary, fontWeight: 900, letterSpacing: '0.4px' }}>
-                                                                {entry.batch?.item?.codigoInterno}
-                                                            </Typography>
-                                                            <Chip 
-                                                                size="small" 
-                                                                label={`Lote: ${entry.batch?.lotNumber || '—'}`} 
-                                                                sx={{ height: 18, fontSize: '0.65rem', fontWeight: 800, bgcolor: 'rgba(255,255,255,0.08)', color: '#fff' }} 
-                                                            />
-                                                        </Box>
-                                                        <Typography variant="body2" sx={{ fontWeight: 800, color: '#fff', lineHeight: 1.25, mt: 0.3 }}>
-                                                            {entry.batch?.item?.descripcion}
+                                            <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+                                                <Checkbox
+                                                    size="small"
+                                                    checked={isSelected}
+                                                    onChange={() => handleLineToggle(entry.id)}
+                                                    sx={{ p: 0.2, mt: 0.2, color: themeTokens.textMuted, '&.Mui-checked': { color: themeTokens.move } }}
+                                                />
+                                                <Box sx={{ flex: 1 }}>
+                                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
+                                                        <Typography variant="caption" sx={{ color: themeTokens.accent, fontWeight: 800 }}>
+                                                            {entry.batch?.item?.codigoInterno}
                                                         </Typography>
-                                                        <Typography variant="caption" sx={{ color: colors.textDim, fontSize: '0.72rem', display: 'block', mt: 0.4 }}>
-                                                            Disponible en pallet: <strong style={{ color: colors.success }}>{maxKilos.toFixed(1)} {entry.batch?.item?.unidadPrincipal || 'kg'}</strong>
-                                                            {maxCajas > 0 && ` • ${maxCajas} ${entry.batch?.item?.unidadSecundaria || 'cajas'}`}
-                                                            {entry.batch?.supplier?.name && ` • Prov: ${entry.batch.supplier.name}`}
-                                                        </Typography>
+                                                        <Chip
+                                                            size="small"
+                                                            label={`Lote: ${entry.batch?.lotNumber || '—'}`}
+                                                            sx={{ height: 18, fontSize: '0.65rem', fontWeight: 700, bgcolor: themeTokens.bgPrimary, color: themeTokens.text }}
+                                                        />
                                                     </Box>
+                                                    <Typography variant="body2" sx={{ fontWeight: 800, color: themeTokens.text, mt: 0.2 }}>
+                                                        {entry.batch?.item?.descripcion}
+                                                    </Typography>
+                                                    <Typography variant="caption" sx={{ color: themeTokens.textMuted, fontSize: '0.72rem', display: 'block', mt: 0.3 }}>
+                                                        Disponible:{' '}
+                                                        <strong style={{ color: themeTokens.picking }}>
+                                                            {maxPrinc.toFixed(1)} {uPrinc}
+                                                        </strong>
+                                                        {maxSec > 0 && ` • ${maxSec} ${uSec}`}
+                                                    </Typography>
                                                 </Box>
                                             </Box>
 
                                             {isSelected && (
-                                                <Box sx={{ mt: 1.2, pt: 1.2, borderTop: `1px dashed ${colors.border}`, display: 'flex', flexDirection: 'column', gap: 1.2 }}>
-                                                    {/* Botones de selección rápida de cajas */}
-                                                    {maxCajas > 0 && (
-                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
-                                                            <Typography variant="caption" sx={{ color: colors.textDim, fontSize: '0.7rem', fontWeight: 700 }}>
+                                                <Box sx={{ mt: 1.2, pt: 1.2, borderTop: `1px dashed ${themeTokens.border}`, display: 'flex', flexDirection: 'column', gap: 1.2 }}>
+                                                    {maxSec > 0 && (
+                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexWrap: 'wrap' }}>
+                                                            <Typography variant="caption" sx={{ color: themeTokens.textMuted, fontSize: '0.7rem', fontWeight: 700 }}>
                                                                 Rápido:
                                                             </Typography>
-                                                            {[1, 2, 3, 5, 10].filter(n => n <= maxCajas).map((num) => (
+                                                            {[1, 2, 3, 5, 10]
+                                                                .filter((n) => n <= maxSec)
+                                                                .map((num) => (
+                                                                    <Button
+                                                                        key={num}
+                                                                        size="small"
+                                                                        variant={String(lineState.cajas) === String(num) ? 'contained' : 'outlined'}
+                                                                        disableElevation
+                                                                        onClick={() => handleLineCajasChange(entry, String(num))}
+                                                                        sx={{
+                                                                            minWidth: 32,
+                                                                            height: 24,
+                                                                            fontSize: '0.7rem',
+                                                                            fontWeight: 700,
+                                                                            p: '0 8px',
+                                                                            borderRadius: 1.5,
+                                                                            textTransform: 'none',
+                                                                            bgcolor:
+                                                                                String(lineState.cajas) === String(num)
+                                                                                    ? themeTokens.move
+                                                                                    : 'transparent',
+                                                                            color:
+                                                                                String(lineState.cajas) === String(num)
+                                                                                    ? '#fff'
+                                                                                    : themeTokens.textSecondary,
+                                                                            borderColor:
+                                                                                String(lineState.cajas) === String(num)
+                                                                                    ? themeTokens.move
+                                                                                    : themeTokens.borderStrong,
+                                                                        }}
+                                                                    >
+                                                                        {num} {uSec}
+                                                                    </Button>
+                                                                ))}
+                                                            {maxSec > 1 && (
                                                                 <Button
-                                                                    key={num}
                                                                     size="small"
-                                                                    variant={String(lineState.cajas) === String(num) ? 'contained' : 'outlined'}
-                                                                    onClick={() => handleLineCajasChange(entry, String(num))}
+                                                                    variant={String(lineState.cajas) === String(maxSec) ? 'contained' : 'outlined'}
+                                                                    disableElevation
+                                                                    onClick={() => handleLineCajasChange(entry, String(maxSec))}
                                                                     sx={{
-                                                                        minWidth: 32,
                                                                         height: 24,
                                                                         fontSize: '0.7rem',
-                                                                        fontWeight: 800,
+                                                                        fontWeight: 700,
                                                                         p: '0 8px',
                                                                         borderRadius: 1.5,
-                                                                        bgcolor: String(lineState.cajas) === String(num) ? colors.info : 'rgba(255,255,255,0.04)',
-                                                                        color: String(lineState.cajas) === String(num) ? '#fff' : colors.textDim,
-                                                                        borderColor: String(lineState.cajas) === String(num) ? colors.info : 'rgba(255,255,255,0.15)',
-                                                                        '&:hover': { bgcolor: String(lineState.cajas) === String(num) ? '#2563eb' : 'rgba(255,255,255,0.1)' }
+                                                                        textTransform: 'none',
+                                                                        bgcolor:
+                                                                            String(lineState.cajas) === String(maxSec)
+                                                                                ? themeTokens.accent
+                                                                                : 'transparent',
+                                                                        color:
+                                                                            String(lineState.cajas) === String(maxSec)
+                                                                                ? '#fff'
+                                                                                : themeTokens.accent,
+                                                                        borderColor: themeTokens.accentBorder,
                                                                     }}
                                                                 >
-                                                                    {num} {num === 1 ? 'caja' : 'cajas'}
-                                                                </Button>
-                                                            ))}
-                                                            {maxCajas > 1 && (
-                                                                <Button
-                                                                    size="small"
-                                                                    variant={String(lineState.cajas) === String(maxCajas) ? 'contained' : 'outlined'}
-                                                                    onClick={() => handleLineCajasChange(entry, String(maxCajas))}
-                                                                    sx={{
-                                                                        height: 24,
-                                                                        fontSize: '0.7rem',
-                                                                        fontWeight: 800,
-                                                                        p: '0 8px',
-                                                                        borderRadius: 1.5,
-                                                                        bgcolor: String(lineState.cajas) === String(maxCajas) ? colors.primary : 'rgba(245, 158, 11, 0.08)',
-                                                                        color: String(lineState.cajas) === String(maxCajas) ? '#000' : colors.primary,
-                                                                        borderColor: colors.primary,
-                                                                        '&:hover': { bgcolor: String(lineState.cajas) === String(maxCajas) ? '#d97706' : 'rgba(245, 158, 11, 0.2)' }
-                                                                    }}
-                                                                >
-                                                                    Todas ({maxCajas})
+                                                                    Todo ({maxSec})
                                                                 </Button>
                                                             )}
                                                         </Box>
                                                     )}
 
-                                                    <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
+                                                    <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+                                                        {(entry.batch?.item?.unidadSecundaria || maxSec > 0) && (
+                                                            <TextField
+                                                                label={`Cantidad (${uSec})`}
+                                                                type="number"
+                                                                size="small"
+                                                                placeholder={maxSec > 0 ? `Máx: ${maxSec}` : '0'}
+                                                                value={lineState.cajas}
+                                                                onChange={(e) => handleLineCajasChange(entry, e.target.value)}
+                                                                sx={{ flex: '1 1 130px', ...fieldSx }}
+                                                            />
+                                                        )}
                                                         <TextField
-                                                            label={`Cajas a mover (${entry.batch?.item?.unidadSecundaria || 'un'})`}
+                                                            label={`Cantidad a mover * (${uPrinc})`}
                                                             type="number"
                                                             size="small"
-                                                            placeholder={maxCajas > 0 ? `Máx: ${maxCajas}` : '0'}
-                                                            value={lineState.cajas}
-                                                            onChange={(e) => handleLineCajasChange(entry, e.target.value)}
-                                                            sx={{ flex: '1 1 130px', '& .MuiOutlinedInput-root': { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }}
-                                                        />
-                                                        <TextField
-                                                            label={`Kilos a mover * (${entry.batch?.item?.unidadPrincipal || 'kg'})`}
-                                                            type="number"
-                                                            size="small"
-                                                            placeholder={`Máx: ${maxKilos}`}
+                                                            placeholder={`Máx: ${maxPrinc}`}
                                                             value={lineState.kilos}
                                                             onChange={(e) => handleLineKilosChange(entry.id, e.target.value)}
-                                                            sx={{ flex: '1 1 130px', '& .MuiOutlinedInput-root': { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }}
+                                                            sx={{ flex: '1 1 130px', ...fieldSx }}
                                                         />
                                                     </Box>
                                                 </Box>
@@ -2093,60 +2750,60 @@ export default function DashboardDepositoPage() {
                             </Box>
                         </Box>
 
-                        {/* 2. SECCIÓN DESTINO: A dónde mandás y qué tiene actualmente */}
-                        <Box sx={{ p: 2, bgcolor: 'rgba(255,255,255,0.02)', borderRadius: 3, border: `1px solid ${colors.border}` }}>
-                            <Typography variant="subtitle2" sx={{ color: colors.textDim, fontWeight: 900, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: '0.5px', mb: 1.5 }}>
+                        {/* 2. DESTINO */}
+                        <Box sx={{ p: 2, bgcolor: themeTokens.bgTertiary, borderRadius: 2.5, border: `1px solid ${themeTokens.border}` }}>
+                            <Typography
+                                variant="subtitle2"
+                                sx={{ color: themeTokens.textMuted, fontWeight: 800, textTransform: 'uppercase', fontSize: '0.73rem', mb: 1.3 }}
+                            >
                                 2. Posición de Destino
                             </Typography>
 
-                            {/* Sugerencias Rápidas de Destino: Mismo artículo o Libres */}
                             {(sameItemPositions.length > 0 || emptyPositionsSuggested.length > 0) && (
                                 <Box sx={{ mb: 1.5, display: 'flex', flexDirection: 'column', gap: 0.8 }}>
                                     {sameItemPositions.length > 0 && (
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
-                                            <Typography variant="caption" sx={{ color: colors.primary, fontSize: '0.7rem', fontWeight: 800 }}>
-                                                Consolidar stock con:
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.7, flexWrap: 'wrap' }}>
+                                            <Typography variant="caption" sx={{ color: themeTokens.accent, fontSize: '0.7rem', fontWeight: 800 }}>
+                                                Consolidar con mismo material:
                                             </Typography>
                                             {sameItemPositions.map((p: any) => (
                                                 <Chip
                                                     key={p.id}
                                                     size="small"
-                                                    label={`📍 ${p.codigo}`}
+                                                    label={`${p.codigo}${p.isPicking ? ' · PICKING' : ''}`}
                                                     onClick={() => setMoveDestPos(p.id)}
                                                     sx={{
                                                         height: 22,
-                                                        fontSize: '0.72rem',
+                                                        fontSize: '0.71rem',
                                                         fontWeight: 800,
-                                                        bgcolor: moveDestPos === p.id ? colors.primary : 'rgba(245, 158, 11, 0.12)',
-                                                        color: moveDestPos === p.id ? '#000' : colors.primary,
-                                                        border: `1px solid ${colors.primary}`,
+                                                        bgcolor: moveDestPos === p.id ? themeTokens.accent : themeTokens.accentSoft,
+                                                        color: moveDestPos === p.id ? '#fff' : themeTokens.textAccent,
+                                                        border: `1px solid ${themeTokens.accentBorder}`,
                                                         cursor: 'pointer',
-                                                        '&:hover': { bgcolor: colors.primary, color: '#000' }
                                                     }}
                                                 />
                                             ))}
                                         </Box>
                                     )}
                                     {emptyPositionsSuggested.length > 0 && (
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
-                                            <Typography variant="caption" sx={{ color: colors.success, fontSize: '0.7rem', fontWeight: 800 }}>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.7, flexWrap: 'wrap' }}>
+                                            <Typography variant="caption" sx={{ color: themeTokens.picking, fontSize: '0.7rem', fontWeight: 800 }}>
                                                 Posiciones libres:
                                             </Typography>
                                             {emptyPositionsSuggested.map((p: any) => (
                                                 <Chip
                                                     key={p.id}
                                                     size="small"
-                                                    label={`📍 ${p.codigo}`}
+                                                    label={`${p.codigo}${p.isPicking ? ' · PICKING' : ''}`}
                                                     onClick={() => setMoveDestPos(p.id)}
                                                     sx={{
                                                         height: 22,
-                                                        fontSize: '0.72rem',
+                                                        fontSize: '0.71rem',
                                                         fontWeight: 800,
-                                                        bgcolor: moveDestPos === p.id ? colors.success : 'rgba(16, 185, 129, 0.12)',
-                                                        color: moveDestPos === p.id ? '#000' : colors.success,
-                                                        border: `1px solid ${colors.success}`,
+                                                        bgcolor: moveDestPos === p.id ? themeTokens.picking : themeTokens.pickingSoft,
+                                                        color: moveDestPos === p.id ? '#fff' : themeTokens.picking,
+                                                        border: `1px solid ${themeTokens.pickingBorder}`,
                                                         cursor: 'pointer',
-                                                        '&:hover': { bgcolor: colors.success, color: '#000' }
                                                     }}
                                                 />
                                             ))}
@@ -2162,11 +2819,16 @@ export default function DashboardDepositoPage() {
                                         label="Depósito Destino"
                                         size="small"
                                         value={moveDestDepot}
-                                        onChange={(e) => { setMoveDestDepot(e.target.value); setMoveDestPos(''); }}
-                                        sx={{ flex: '1 1 180px', '& .MuiOutlinedInput-root': { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }}
+                                        onChange={(e) => {
+                                            setMoveDestDepot(e.target.value);
+                                            setMoveDestPos('');
+                                        }}
+                                        sx={{ flex: '1 1 180px', ...fieldSx }}
                                     >
                                         {depots.map((d: any) => (
-                                            <MenuItem key={d.id} value={d.id}>{d.nombre}</MenuItem>
+                                            <MenuItem key={d.id} value={d.id}>
+                                                {d.nombre}
+                                            </MenuItem>
                                         ))}
                                     </TextField>
                                 )}
@@ -2175,23 +2837,59 @@ export default function DashboardDepositoPage() {
                                     options={destPositions}
                                     getOptionLabel={(option: any) => option.codigo || ''}
                                     isOptionEqualToValue={(option: any, value: any) => option?.id === value?.id}
-                                    filterOptions={createSmartFilterOptions((opt: any) => [opt.codigo, opt.contentsSummary])}
+                                    filterOptions={createSmartFilterOptions((opt: any) => [opt.codigo, opt.contentsSummary, opt.categoria])}
                                     autoHighlight
                                     selectOnFocus
                                     renderOption={(props, option: any) => (
-                                        <Box component="li" {...props} key={option.id} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', py: 1, px: 1.5, borderBottom: `1px solid ${colors.border}`, width: '100%' }}>
-                                            <Box sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
-                                                <Typography variant="body2" sx={{ fontWeight: 800, color: '#fff' }}>
-                                                    📍 {option.codigo}
-                                                </Typography>
+                                        <Box
+                                            component="li"
+                                            {...props}
+                                            key={option.id}
+                                            sx={{
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                alignItems: 'flex-start',
+                                                py: 1,
+                                                px: 1.5,
+                                                borderBottom: `1px solid ${themeTokens.border}`,
+                                                width: '100%',
+                                            }}
+                                        >
+                                            <Box sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center', gap: 1 }}>
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                                                    <Typography variant="body2" sx={{ fontWeight: 800 }}>
+                                                        {option.codigo}
+                                                    </Typography>
+                                                    {option.isPicking && (
+                                                        <Chip
+                                                            size="small"
+                                                            label="PICKING"
+                                                            sx={{
+                                                                height: 18,
+                                                                fontSize: '0.6rem',
+                                                                fontWeight: 900,
+                                                                bgcolor: themeTokens.pickingSoft,
+                                                                color: themeTokens.picking,
+                                                            }}
+                                                        />
+                                                    )}
+                                                </Box>
                                                 {option.isOccupied ? (
-                                                    <Chip size="small" label={`${option.currentStock.length} lote(s)`} sx={{ bgcolor: 'rgba(245, 158, 11, 0.15)', color: colors.primary, fontSize: '0.68rem', fontWeight: 700, height: '20px' }} />
+                                                    <Chip
+                                                        size="small"
+                                                        label={`${option.currentStock.length} lote(s)`}
+                                                        sx={{ bgcolor: themeTokens.fifoSoft, color: themeTokens.fifo, fontSize: '0.68rem', fontWeight: 700, height: 20 }}
+                                                    />
                                                 ) : (
-                                                    <Chip size="small" label="Vacía" sx={{ bgcolor: 'rgba(16, 185, 129, 0.15)', color: colors.success, fontSize: '0.68rem', fontWeight: 700, height: '20px' }} />
+                                                    <Chip
+                                                        size="small"
+                                                        label="Vacía"
+                                                        sx={{ bgcolor: themeTokens.pickingSoft, color: themeTokens.picking, fontSize: '0.68rem', fontWeight: 700, height: 20 }}
+                                                    />
                                                 )}
                                             </Box>
                                             {option.isOccupied && (
-                                                <Typography variant="caption" sx={{ color: colors.textDim, fontSize: '0.72rem', mt: 0.5, lineHeight: 1.25 }}>
+                                                <Typography variant="caption" sx={{ color: themeTokens.textMuted, fontSize: '0.72rem', mt: 0.4 }}>
                                                     {option.contentsSummary}
                                                 </Typography>
                                             )}
@@ -2200,12 +2898,12 @@ export default function DashboardDepositoPage() {
                                     value={destPositions.find((p: any) => p.id === moveDestPos) || null}
                                     onChange={(_e, val: any) => setMoveDestPos(val?.id || '')}
                                     size="small"
-                                    sx={{ flex: '2 1 240px', '& .MuiOutlinedInput-root': { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }}
+                                    sx={{ flex: '2 1 240px', ...fieldSx }}
                                     renderInput={(params) => (
-                                        <TextField 
-                                            {...params} 
-                                            label="Posición Destino *" 
-                                            placeholder="Escribí posición y Enter..." 
+                                        <TextField
+                                            {...params}
+                                            label="Posición Destino *"
+                                            placeholder="Escribí posición y Enter..."
                                             autoFocus
                                             onKeyDown={(e) => {
                                                 if (e.key === 'Enter' && moveDestPos && selectedLinesToMove.length > 0 && totalKilosToMove > 0 && !isMovingStock) {
@@ -2218,95 +2916,125 @@ export default function DashboardDepositoPage() {
                                 />
                             </Box>
 
-                            {/* Detalle visual de lo que tiene la posición de destino elegida */}
                             {selectedDestPosData ? (
                                 selectedDestStock.length === 0 ? (
-                                    <Box sx={{ p: 1.5, bgcolor: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', borderRadius: 2.5, display: 'flex', alignItems: 'center', gap: 1.2 }}>
-                                        <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: colors.success, flexShrink: 0 }} />
+                                    <Box
+                                        sx={{
+                                            p: 1.4,
+                                            bgcolor: themeTokens.pickingSoft,
+                                            border: `1px solid ${themeTokens.pickingBorder}`,
+                                            borderRadius: 2,
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: 1.2,
+                                        }}
+                                    >
+                                        <Box sx={{ width: 9, height: 9, borderRadius: '50%', bgcolor: themeTokens.picking, flexShrink: 0 }} />
                                         <Box>
-                                            <Typography variant="body2" sx={{ color: colors.success, fontWeight: 800 }}>
+                                            <Typography variant="body2" sx={{ color: themeTokens.picking, fontWeight: 800 }}>
                                                 Posición {selectedDestPosData.codigo} Vacía y Disponible
                                             </Typography>
-                                            <Typography variant="caption" sx={{ color: colors.textDim }}>
-                                                Esta posición no contiene mercadería. El pallet se ubicará de forma limpia y exclusiva.
+                                            <Typography variant="caption" sx={{ color: themeTokens.textMuted }}>
+                                                El stock se ubicará de forma exclusiva en esta posición.
                                             </Typography>
                                         </Box>
                                     </Box>
                                 ) : (
-                                    <Box sx={{ p: 1.5, bgcolor: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.3)', borderRadius: 2.5 }}>
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                                            <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: colors.primary, flexShrink: 0 }} />
-                                            <Typography variant="subtitle2" sx={{ color: colors.primary, fontWeight: 900 }}>
-                                                Posición {selectedDestPosData.codigo} Ocupada ({selectedDestStock.length} lote/s existentes)
-                                            </Typography>
-                                        </Box>
-                                        <Typography variant="caption" sx={{ color: colors.textDim, display: 'block', mb: 1 }}>
-                                            Mercadería que ya está en esta posición (el nuevo pallet se acoplará aquí):
+                                    <Box
+                                        sx={{
+                                            p: 1.4,
+                                            bgcolor: themeTokens.fifoSoft,
+                                            border: `1px solid ${themeTokens.fifoBorder}`,
+                                            borderRadius: 2,
+                                        }}
+                                    >
+                                        <Typography variant="subtitle2" sx={{ color: themeTokens.fifo, fontWeight: 800, mb: 0.8 }}>
+                                            Posición {selectedDestPosData.codigo} Ocupada ({selectedDestStock.length} lote/s existentes)
                                         </Typography>
-                                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.8, maxHeight: 180, overflowY: 'auto' }}>
+                                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.7, maxHeight: 160, overflowY: 'auto' }}>
                                             {selectedDestStock.map((s: any, idx: number) => (
-                                                <Box key={idx} sx={{ p: 1, bgcolor: 'rgba(0,0,0,0.3)', borderRadius: 1.5, border: `1px solid ${colors.border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+                                                <Box
+                                                    key={idx}
+                                                    sx={{
+                                                        p: 0.9,
+                                                        bgcolor: themeTokens.bgSecondary,
+                                                        borderRadius: 1.5,
+                                                        border: `1px solid ${themeTokens.border}`,
+                                                        display: 'flex',
+                                                        justifyContent: 'space-between',
+                                                        alignItems: 'center',
+                                                        gap: 1,
+                                                    }}
+                                                >
                                                     <Box>
-                                                        <Typography variant="caption" sx={{ fontWeight: 800, color: '#fff', display: 'block' }}>
+                                                        <Typography variant="caption" sx={{ fontWeight: 800, color: themeTokens.text, display: 'block' }}>
                                                             [{s.batch?.item?.codigoInterno}] {s.batch?.item?.descripcion}
                                                         </Typography>
-                                                        <Typography variant="caption" sx={{ color: colors.textDim, fontSize: '0.7rem' }}>
-                                                            Lote: <strong style={{ color: colors.primary }}>{s.batch?.lotNumber || '—'}</strong> • Prov: {s.batch?.supplier?.name || '—'}
+                                                        <Typography variant="caption" sx={{ color: themeTokens.textMuted, fontSize: '0.7rem' }}>
+                                                            Lote: <strong>{s.batch?.lotNumber || '—'}</strong>
                                                         </Typography>
                                                     </Box>
-                                                    <Box sx={{ textAlign: 'right' }}>
-                                                        <Typography variant="body2" sx={{ fontWeight: 800, color: '#fff' }}>
-                                                            {Number(s.qtyPrincipal).toFixed(1)} <small style={{ color: colors.textDim }}>{s.batch?.item?.unidadPrincipal || 'kg'}</small>
-                                                        </Typography>
-                                                        {s.qtySecundaria && (
-                                                            <Typography variant="caption" sx={{ color: colors.success, fontWeight: 700, display: 'block' }}>
-                                                                {s.qtySecundaria} {s.batch?.item?.unidadSecundaria || 'un'}
-                                                            </Typography>
-                                                        )}
-                                                    </Box>
+                                                    <Typography variant="body2" sx={{ fontWeight: 800, color: themeTokens.text }}>
+                                                        {Number(s.qtyPrincipal).toFixed(1)}{' '}
+                                                        <small style={{ color: themeTokens.textMuted }}>
+                                                            {formatUnitLabel(s.batch?.item?.unidadPrincipal, 'kg')}
+                                                        </small>
+                                                    </Typography>
                                                 </Box>
                                             ))}
                                         </Box>
                                     </Box>
                                 )
                             ) : (
-                                <Box sx={{ p: 1.2, bgcolor: 'rgba(255,255,255,0.02)', border: `1px dashed ${colors.border}`, borderRadius: 2, textAlign: 'center' }}>
-                                    <Typography variant="caption" sx={{ color: colors.textDim }}>
-                                        Seleccioná una posición de destino para verificar su disponibilidad y contenido actual.
+                                <Box sx={{ p: 1.2, border: `1px dashed ${themeTokens.border}`, borderRadius: 2, textAlign: 'center' }}>
+                                    <Typography variant="caption" sx={{ color: themeTokens.textMuted }}>
+                                        Seleccioná una posición de destino para ver su disponibilidad y contenido actual.
                                     </Typography>
                                 </Box>
                             )}
                         </Box>
                     </DialogContent>
 
-                    {/* Footer */}
-                    <DialogActions sx={{ p: { xs: 2, sm: 2.5 }, borderTop: `1px solid ${colors.border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <Chip 
-                                label={`A mover: ${totalKilosToMove.toFixed(1)} kg${totalCajasToMove > 0 ? ` · ${totalCajasToMove} bultos` : ''} (${selectedLinesToMove.length} lote/s)`}
-                                sx={{ bgcolor: 'rgba(59, 130, 246, 0.15)', color: colors.info, fontWeight: 800, fontSize: '0.75rem' }}
-                            />
-                        </Box>
-                        <Box sx={{ display: 'flex', gap: 1.5 }}>
-                            <Button 
-                                variant="text" 
-                                onClick={() => { setMoveModal(false); setMoveEntry(null); }} 
-                                sx={{ color: colors.textDim }}
+                    <DialogActions
+                        sx={{
+                            p: { xs: 2, sm: 2.5 },
+                            borderTop: `1px solid ${themeTokens.border}`,
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 1,
+                        }}
+                    >
+                        <Chip
+                            label={`A mover: ${totalKilosToMove.toFixed(1)} ${formatUnitLabel(moveEntry.batch?.item?.unidadPrincipal, 'kg')}${totalCajasToMove > 0 ? ` · ${totalCajasToMove} ${formatUnitLabel(moveEntry.batch?.item?.unidadSecundaria, 'bultos')}` : ''} (${selectedLinesToMove.length} lote/s)`}
+                            sx={{ bgcolor: themeTokens.moveSoft, color: themeTokens.move, fontWeight: 800, fontSize: '0.75rem' }}
+                        />
+                        <Box sx={{ display: 'flex', gap: 1.2 }}>
+                            <Button
+                                variant="text"
+                                onClick={() => {
+                                    setMoveModal(false);
+                                    setMoveEntry(null);
+                                }}
+                                sx={{ color: themeTokens.textMuted, textTransform: 'none', fontWeight: 700 }}
                             >
                                 Cancelar
                             </Button>
                             <Button
                                 variant="contained"
+                                disableElevation
                                 disabled={isMovingStock || !moveDestPos || selectedLinesToMove.length === 0 || totalKilosToMove <= 0}
                                 onClick={handleConfirmMove}
                                 startIcon={isMovingStock ? <CircularProgress size={16} color="inherit" /> : <SwapHorizIcon />}
-                                sx={{ 
-                                    bgcolor: colors.info, 
-                                    color: '#fff', 
-                                    fontWeight: 800, 
-                                    borderRadius: 2, 
-                                    px: 2.5, 
-                                    '&:hover': { bgcolor: '#2563eb' } 
+                                sx={{
+                                    bgcolor: themeTokens.move,
+                                    color: '#fff',
+                                    fontWeight: 800,
+                                    borderRadius: 2,
+                                    px: 2.5,
+                                    textTransform: 'none',
+                                    '&:hover': { bgcolor: themeTokens.moveHover },
                                 }}
                             >
                                 {isMovingStock ? 'Moviendo...' : 'Confirmar Movimiento'}
@@ -2316,39 +3044,75 @@ export default function DashboardDepositoPage() {
                 </Dialog>
             )}
 
-            {/* Toast feedback unificado */}
+            {/* Toast feedback */}
             <Snackbar
                 open={!!feedbackToast}
                 autoHideDuration={4000}
                 onClose={() => setFeedbackToast(null)}
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
             >
-                <Alert onClose={() => setFeedbackToast(null)} severity={feedbackToast?.severity || 'success'} sx={{ bgcolor: '#064e3b', color: '#ecfdf5', fontWeight: 700, borderRadius: 2, border: `1px solid #059669` }}>
+                <Alert
+                    onClose={() => setFeedbackToast(null)}
+                    severity={feedbackToast?.severity || 'success'}
+                    variant="filled"
+                    sx={{ fontWeight: 700, borderRadius: 2 }}
+                >
                     {feedbackToast?.msg}
                 </Alert>
             </Snackbar>
 
-            {/* Observations Modal */}
+            {/* Modal Observaciones de Partida */}
             {obsModal.open && (
-                <Modal 
-                    open={obsModal.open} 
+                <Modal
+                    open={obsModal.open}
                     onClose={() => setObsModal({ open: false, batchId: '', text: '' })}
                     sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                 >
-                    <Paper sx={{ width: '90%', maxWidth: 450, bgcolor: colors.bg, border: `1px solid ${colors.primary}`, borderRadius: 3, p: 2.5, outline: 'none' }}>
-                        <Typography variant="h6" sx={{ fontWeight: 800, mb: 1.5, color: colors.primary }}>Observación de Partida</Typography>
+                    <Paper
+                        sx={{
+                            width: '92%',
+                            maxWidth: 450,
+                            bgcolor: themeTokens.bgSecondary,
+                            border: `1px solid ${themeTokens.border}`,
+                            borderRadius: 3,
+                            p: 2.5,
+                            outline: 'none',
+                        }}
+                    >
+                        <Typography variant="h6" sx={{ fontWeight: 800, mb: 1.5, color: themeTokens.text, fontSize: '1.05rem' }}>
+                            Observación de Partida
+                        </Typography>
                         <TextField
                             multiline
                             rows={3}
                             fullWidth
                             value={obsModal.text}
-                            onChange={(e) => setObsModal(p => ({ ...p, text: e.target.value }))}
-                            placeholder="Escribí aquí observaciones relativas a la partida..."
-                            sx={{ '& .MuiOutlinedInput-root': { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }}
+                            onChange={(e) => setObsModal((p) => ({ ...p, text: e.target.value }))}
+                            placeholder="Escribí observaciones relativas a esta partida..."
+                            sx={fieldSx}
                         />
-                        <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1.5, mt: 2 }}>
-                            <Button variant="text" onClick={() => setObsModal({ open: false, batchId: '', text: '' })} sx={{ color: colors.textDim }}>Cancelar</Button>
-                            <Button variant="contained" disabled={obsSaving} onClick={handleUpdateObs} sx={{ bgcolor: colors.primary, color: '#000', fontWeight: 800, borderRadius: 2 }}>
+                        <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1.2, mt: 2 }}>
+                            <Button
+                                variant="text"
+                                onClick={() => setObsModal({ open: false, batchId: '', text: '' })}
+                                sx={{ color: themeTokens.textMuted, textTransform: 'none' }}
+                            >
+                                Cancelar
+                            </Button>
+                            <Button
+                                variant="contained"
+                                disableElevation
+                                disabled={obsSaving}
+                                onClick={handleUpdateObs}
+                                sx={{
+                                    bgcolor: themeTokens.accent,
+                                    color: '#fff',
+                                    fontWeight: 800,
+                                    borderRadius: 2,
+                                    textTransform: 'none',
+                                    '&:hover': { bgcolor: themeTokens.accentHover },
+                                }}
+                            >
                                 {obsSaving ? 'Guardando...' : 'Guardar'}
                             </Button>
                         </Box>
@@ -2357,233 +3121,275 @@ export default function DashboardDepositoPage() {
             )}
 
             {/* Despacho Directo Modal */}
-            {despachoModal && despachoEntry && (() => {
-                const item = despachoEntry.batch?.item;
-                const uSec = item?.unidadSecundaria;
-                const uPrinc = item?.unidadPrincipal || 'kg';
-                const ratio = getKilosPorCajaRatio(despachoEntry);
-                const formatLabel = (unit?: string | null, fallback = '') => {
-                    if (!unit) return fallback;
-                    const clean = unit.trim();
-                    if (clean.toLowerCase() === 'kg') return 'Kilos (kg)';
-                    return clean.charAt(0).toUpperCase() + clean.slice(1);
-                };
+            {despachoModal &&
+                despachoEntry &&
+                (() => {
+                    const item = despachoEntry.batch?.item;
+                    const uSec = item?.unidadSecundaria;
+                    const uPrinc = formatUnitLabel(item?.unidadPrincipal, 'kg');
+                    const ratio = getConversionRatio(despachoEntry);
 
-                return (
-                    <Modal 
-                        open={despachoModal} 
-                        onClose={() => setDespachoModal(false)}
-                        sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                    >
-                        <Paper sx={{ width: '90%', maxWidth: 480, bgcolor: colors.bg, border: `1px solid ${colors.primary}`, borderRadius: 3, p: 2.5, outline: 'none' }}>
-                            <Typography variant="h6" sx={{ fontWeight: 900, mb: 1.5, color: colors.primary }}>Despacho Directo</Typography>
-                            
-                            {/* Card de Material Seleccionado */}
-                            <Box sx={{ p: 1.5, bgcolor: 'rgba(59, 130, 246, 0.08)', border: '1px solid rgba(59, 130, 246, 0.25)', borderRadius: 2, mb: 2 }}>
-                                <Typography variant="caption" sx={{ color: colors.textDim, textTransform: 'uppercase', fontWeight: 700, display: 'block', fontSize: '10px' }}>
-                                    Material seleccionado
+                    return (
+                        <Modal
+                            open={despachoModal}
+                            onClose={() => setDespachoModal(false)}
+                            sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        >
+                            <Paper
+                                sx={{
+                                    width: '92%',
+                                    maxWidth: 480,
+                                    bgcolor: themeTokens.bgSecondary,
+                                    border: `1px solid ${themeTokens.border}`,
+                                    borderRadius: 3,
+                                    p: 2.5,
+                                    outline: 'none',
+                                }}
+                            >
+                                <Typography variant="h6" sx={{ fontWeight: 800, mb: 1.5, color: themeTokens.text, fontSize: '1.05rem' }}>
+                                    Despacho Directo
                                 </Typography>
-                                <Typography variant="body1" sx={{ color: '#fff', fontWeight: 800, lineHeight: 1.2 }}>
-                                    {item?.descripcion || '—'}
-                                </Typography>
-                                <Typography variant="caption" sx={{ color: '#93c5fd', mt: 0.5, display: 'block', fontSize: '11px' }}>
-                                    📍 Posición: {despachoEntry.posicion?.codigo || 'S/P'} &bull; Lote: {despachoEntry.batch?.lotNumber || '—'} &bull; Disp: {Number(despachoEntry.qtyPrincipal).toFixed(1)} {uPrinc}
-                                    {uSec && Number(despachoEntry.qtySecundaria) > 0 ? ` (${despachoEntry.qtySecundaria} ${uSec})` : ''}
-                                </Typography>
-                            </Box>
 
-                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.8 }}>
-                                <Autocomplete 
-                                    options={clientOptions} 
-                                    getOptionLabel={(option: any) => option.label || ''}
-                                    isOptionEqualToValue={(option: any, value: any) => option?.value === value?.value}
-                                    filterOptions={createSmartFilterOptions((o: any) => [o.label, o.taxId])}
-                                    value={clientOptions.find(o => o.value === (despachoNewClient ? '__new__' : despachoClient)) || null}
-                                    onChange={(_e, val: any) => {
-                                        if (val?.value === '__new__') {
-                                            setDespachoNewClient(true);
-                                            setDespachoClient('');
-                                        } else {
-                                            setDespachoNewClient(false);
-                                            setDespachoClient(val?.value || '');
-                                        }
+                                <Box
+                                    sx={{
+                                        p: 1.5,
+                                        bgcolor: themeTokens.bgTertiary,
+                                        border: `1px solid ${themeTokens.border}`,
+                                        borderRadius: 2,
+                                        mb: 2,
                                     }}
-                                    autoHighlight
-                                    autoSelect
-                                    openOnFocus
-                                    selectOnFocus
-                                    handleHomeEndKeys
-                                    noOptionsText="Sin resultados"
-                                    renderInput={(params) => <TextField {...params} label="Cliente" placeholder="Buscar cliente..." InputProps={{ ...params.InputProps, sx: { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }} />}
-                                />
+                                >
+                                    <Typography variant="body2" sx={{ color: themeTokens.text, fontWeight: 800 }}>
+                                        {item?.descripcion || '—'}
+                                    </Typography>
+                                    <Typography variant="caption" sx={{ color: themeTokens.textMuted, mt: 0.4, display: 'block' }}>
+                                        Posición: <strong style={{ color: themeTokens.text }}>{despachoEntry.posicion?.codigo || 'S/P'}</strong> • Lote:{' '}
+                                        <strong style={{ color: themeTokens.textAccent }}>{despachoEntry.batch?.lotNumber || '—'}</strong> • Disp:{' '}
+                                        <strong style={{ color: themeTokens.picking }}>
+                                            {Number(despachoEntry.qtyPrincipal).toFixed(1)} {uPrinc}
+                                        </strong>
+                                        {uSec && Number(despachoEntry.qtySecundaria) > 0 ? ` (${despachoEntry.qtySecundaria} ${uSec})` : ''}
+                                    </Typography>
+                                </Box>
 
-                                {despachoNewClient && isAdmin && (
-                                    <TextField 
-                                        label="Nombre del nuevo cliente" 
-                                        fullWidth 
-                                        value={despachoClientName} 
-                                        onChange={(e) => setDespachoClientName(e.target.value)} 
-                                        InputProps={{ sx: { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }} 
+                                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.8 }}>
+                                    <Autocomplete
+                                        size="small"
+                                        options={clientOptions}
+                                        getOptionLabel={(option: any) => option.label || ''}
+                                        isOptionEqualToValue={(option: any, value: any) => option?.value === value?.value}
+                                        filterOptions={createSmartFilterOptions((o: any) => [o.label, o.taxId])}
+                                        value={clientOptions.find((o) => o.value === (despachoNewClient ? '__new__' : despachoClient)) || null}
+                                        onChange={(_e, val: any) => {
+                                            if (val?.value === '__new__') {
+                                                setDespachoNewClient(true);
+                                                setDespachoClient('');
+                                            } else {
+                                                setDespachoNewClient(false);
+                                                setDespachoClient(val?.value || '');
+                                            }
+                                        }}
+                                        autoHighlight
+                                        autoSelect
+                                        openOnFocus
+                                        selectOnFocus
+                                        handleHomeEndKeys
+                                        noOptionsText="Sin resultados"
+                                        renderInput={(params) => (
+                                            <TextField {...params} label="Cliente" placeholder="Buscar cliente..." sx={fieldSx} />
+                                        )}
                                     />
-                                )}
 
-                                <TextField 
-                                    label="Fecha" 
-                                    type="date" 
-                                    fullWidth 
-                                    value={despachoFecha} 
-                                    onChange={(e) => setDespachoFecha(e.target.value)} 
-                                    InputLabelProps={{ shrink: true }} 
-                                    InputProps={{ sx: { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }} 
-                                />
-
-                                <Box sx={{ display: 'flex', gap: 1.5 }}>
-                                    {/* 1°: Unidad Secundaria (Cajas, etc.) si aplica */}
-                                    {uSec && (
-                                        <TextField 
-                                            label={formatLabel(uSec, 'Secundaria')} 
-                                            type="number" 
-                                            fullWidth 
-                                            value={despachoQtySec} 
-                                            onChange={(e) => handleDespachoQtySecChange(e.target.value)} 
-                                            inputProps={{ step: 'any', min: 0 }}
-                                            InputProps={{ sx: { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }} 
-                                            helperText={despachoEntry.qtySecundaria != null ? `Disp: ${despachoEntry.qtySecundaria} ${uSec}` : undefined}
-                                            FormHelperTextProps={{ sx: { color: colors.textDim, fontSize: '10px' } }}
+                                    {despachoNewClient && isAdmin && (
+                                        <TextField
+                                            size="small"
+                                            label="Nombre del nuevo cliente"
+                                            fullWidth
+                                            value={despachoClientName}
+                                            onChange={(e) => setDespachoClientName(e.target.value)}
+                                            sx={fieldSx}
                                         />
                                     )}
 
-                                    {/* 2°: Unidad Principal (Kilos, etc.) autocompletada por cajas pero modificable */}
-                                    <TextField 
-                                        label={formatLabel(uPrinc, 'Cantidad')} 
-                                        type="number" 
-                                        fullWidth 
-                                        value={despachoQty} 
-                                        onChange={(e) => setDespachoQty(e.target.value)} 
-                                        inputProps={{ step: 'any', min: 0 }}
-                                        InputProps={{ sx: { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }} 
-                                        helperText={
-                                            ratio && uSec && despachoQtySec
-                                                ? `Ref: ~${ratio.toFixed(2)} ${uPrinc}/${uSec} (editable)`
-                                                : (despachoEntry.qtyPrincipal != null ? `Disp: ${Number(despachoEntry.qtyPrincipal).toFixed(1)} ${uPrinc}` : undefined)
-                                        }
-                                        FormHelperTextProps={{ sx: { color: colors.textDim, fontSize: '10px' } }}
+                                    <TextField
+                                        size="small"
+                                        label="Fecha"
+                                        type="date"
+                                        fullWidth
+                                        value={despachoFecha}
+                                        onChange={(e) => setDespachoFecha(e.target.value)}
+                                        InputLabelProps={{ shrink: true }}
+                                        sx={fieldSx}
                                     />
+
+                                    <Box sx={{ display: 'flex', gap: 1.5 }}>
+                                        {uSec && (
+                                            <TextField
+                                                size="small"
+                                                label={uSec}
+                                                type="number"
+                                                fullWidth
+                                                value={despachoQtySec}
+                                                onChange={(e) => handleDespachoQtySecChange(e.target.value)}
+                                                inputProps={{ step: 'any', min: 0 }}
+                                                helperText={despachoEntry.qtySecundaria != null ? `Disp: ${despachoEntry.qtySecundaria} ${uSec}` : undefined}
+                                                sx={fieldSx}
+                                            />
+                                        )}
+
+                                        <TextField
+                                            size="small"
+                                            label={`Cantidad (${uPrinc})`}
+                                            type="number"
+                                            fullWidth
+                                            value={despachoQty}
+                                            onChange={(e) => setDespachoQty(e.target.value)}
+                                            inputProps={{ step: 'any', min: 0 }}
+                                            helperText={
+                                                ratio && uSec && despachoQtySec
+                                                    ? `Ref: ~${ratio.toFixed(2)} ${uPrinc}/${uSec}`
+                                                    : `Disp: ${Number(despachoEntry.qtyPrincipal).toFixed(1)} ${uPrinc}`
+                                            }
+                                            sx={fieldSx}
+                                        />
+                                    </Box>
                                 </Box>
-                            </Box>
 
-                            <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1.5, mt: 2.5, borderTop: `1px solid ${colors.border}`, pt: 1.5 }}>
-                                <Button variant="text" onClick={() => setDespachoModal(false)} sx={{ color: colors.textDim }}>Cancelar</Button>
-                                <Button 
-                                    variant="contained" 
-                                    disabled={despachoSaving || !despachoQty} 
-                                    onClick={handleDespachoSubmit}
-                                    sx={{ bgcolor: colors.primary, color: '#000', fontWeight: 800, borderRadius: 2 }}
-                                >
-                                    {despachoSaving ? 'Despachando...' : 'Confirmar'}
-                                </Button>
-                            </Box>
-                        </Paper>
-                    </Modal>
-                );
-            })()}
+                                <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1.2, mt: 2.5, borderTop: `1px solid ${themeTokens.border}`, pt: 1.5 }}>
+                                    <Button variant="text" onClick={() => setDespachoModal(false)} sx={{ color: themeTokens.textMuted, textTransform: 'none' }}>
+                                        Cancelar
+                                    </Button>
+                                    <Button
+                                        variant="contained"
+                                        disableElevation
+                                        disabled={despachoSaving || !despachoQty}
+                                        onClick={handleDespachoSubmit}
+                                        sx={{
+                                            bgcolor: themeTokens.accent,
+                                            color: '#fff',
+                                            fontWeight: 800,
+                                            borderRadius: 2,
+                                            textTransform: 'none',
+                                            '&:hover': { bgcolor: themeTokens.accentHover },
+                                        }}
+                                    >
+                                        {despachoSaving ? 'Despachando...' : 'Confirmar Despacho'}
+                                    </Button>
+                                </Box>
+                            </Paper>
+                        </Modal>
+                    );
+                })()}
 
-            {/* Listado de Posiciones Libres (Emerge desde abajo como Bottom Sheet) */}
-            <Drawer 
+            {/* Drawer Posiciones Libres */}
+            <Drawer
                 anchor="bottom"
-                open={emptyPositionsModal} 
+                open={emptyPositionsModal}
                 onClose={() => setEmptyPositionsModal(false)}
                 PaperProps={{
                     sx: {
-                        bgcolor: colors.bg,
-                        color: colors.text,
-                        borderTop: `2px solid ${colors.info}`,
-                        borderTopLeftRadius: 24,
-                        borderTopRightRadius: 24,
-                        p: { xs: 2.5, sm: 3 },
-                        pb: 5,
-                        maxWidth: 680,
+                        bgcolor: themeTokens.bgSecondary,
+                        color: themeTokens.text,
+                        borderTop: `2px solid ${themeTokens.picking}`,
+                        borderTopLeftRadius: 20,
+                        borderTopRightRadius: 20,
+                        p: { xs: 2, sm: 3 },
+                        pb: 4,
+                        maxWidth: 720,
                         margin: '0 auto',
                         width: '100%',
-                        boxShadow: '0 -8px 32px rgba(0,0,0,0.8)'
-                    }
+                    },
                 }}
             >
-                <Box sx={{ width: 44, height: 4, bgcolor: 'rgba(255,255,255,0.2)', borderRadius: 2, mx: 'auto', mb: 2 }} />
+                <Box sx={{ width: 44, height: 4, bgcolor: themeTokens.borderStrong, borderRadius: 2, mx: 'auto', mb: 2 }} />
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                    <Typography variant="h6" sx={{ fontWeight: 900, color: colors.info }}>Posiciones Libres ({emptyPositions.length})</Typography>
-                    <IconButton onClick={() => setEmptyPositionsModal(false)} sx={{ color: colors.textDim }}><CloseIcon /></IconButton>
+                    <Typography variant="h6" sx={{ fontWeight: 800, color: themeTokens.picking, fontSize: '1.05rem' }}>
+                        Posiciones Libres ({emptyPositions.length})
+                    </Typography>
+                    <IconButton onClick={() => setEmptyPositionsModal(false)} sx={{ color: themeTokens.textMuted }}>
+                        <CloseIcon />
+                    </IconButton>
                 </Box>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, maxHeight: '380px', overflowY: 'auto', p: 1.5, bgcolor: 'rgba(0,0,0,0.25)', borderRadius: 2.5 }}>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, maxHeight: '380px', overflowY: 'auto', p: 1.5, bgcolor: themeTokens.bgTertiary, borderRadius: 2 }}>
                     {emptyPositions.length === 0 ? (
-                        <Typography variant="body2" sx={{ color: colors.textDim, p: 2 }}>No hay posiciones vacías en este depósito.</Typography>
+                        <Typography variant="body2" sx={{ color: themeTokens.textMuted, p: 1 }}>
+                            No hay posiciones vacías en este depósito.
+                        </Typography>
                     ) : (
-                        emptyPositions.map((p: any) => (
-                            <Box 
-                                key={p.id} 
-                                sx={{ 
-                                    px: 1.4, 
-                                    py: 0.6, 
-                                    bgcolor: 'rgba(255,255,255,0.06)', 
-                                    border: `1px solid ${colors.border}`, 
-                                    borderRadius: 2, 
-                                    color: '#fff', 
-                                    fontSize: '0.85rem', 
-                                    fontWeight: 700 
-                                }}
-                            >
-                                📍 {p.codigo}
-                            </Box>
-                        ))
+                        emptyPositions.map((p: any) => {
+                            const isPick = String(p.categoria || '').trim().toUpperCase() === 'PICKING';
+                            return (
+                                <Chip
+                                    key={p.id}
+                                    label={`${p.codigo}${isPick ? ' · PICKING' : ''}`}
+                                    size="small"
+                                    sx={{
+                                        fontWeight: 700,
+                                        bgcolor: isPick ? themeTokens.pickingSoft : themeTokens.bgSecondary,
+                                        color: isPick ? themeTokens.picking : themeTokens.text,
+                                        border: `1px solid ${isPick ? themeTokens.pickingBorder : themeTokens.border}`,
+                                    }}
+                                />
+                            );
+                        })
                     )}
                 </Box>
             </Drawer>
 
-            {/* Carga Rápida (Ventana Flotante Centrada) */}
-            <Dialog 
-                open={quickAddModal} 
+            {/* Carga Rápida */}
+            <Dialog
+                open={quickAddModal}
                 onClose={() => setQuickAddModal(false)}
                 maxWidth="sm"
                 fullWidth
-                PaperProps={{ 
-                    sx: { 
-                        bgcolor: colors.bg, 
-                        color: colors.text, 
-                        border: `1px solid ${colors.border}`, 
-                        borderRadius: 3.5, 
-                        p: { xs: 2.5, sm: 3 },
-                        boxShadow: '0 20px 60px rgba(0,0,0,0.85)'
-                    } 
+                PaperProps={{
+                    sx: {
+                        bgcolor: themeTokens.bgSecondary,
+                        color: themeTokens.text,
+                        border: `1px solid ${themeTokens.border}`,
+                        borderRadius: 3,
+                        p: { xs: 2, sm: 3 },
+                    },
                 }}
             >
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2.5 }}>
-                    <Typography variant="h6" sx={{ fontWeight: 900, color: colors.primary, letterSpacing: '-0.3px' }}>
-                        ⚡ CARGA RÁPIDA DE STOCK
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                    <Typography variant="h6" sx={{ fontWeight: 800, color: themeTokens.text, fontSize: '1.05rem' }}>
+                        Carga Rápida de Stock
                     </Typography>
-                    <IconButton onClick={() => setQuickAddModal(false)} sx={{ color: colors.textDim }}>
+                    <IconButton onClick={() => setQuickAddModal(false)} sx={{ color: themeTokens.textMuted }}>
                         <CloseIcon />
                     </IconButton>
                 </Box>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.8, width: '100%' }}>
+
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.8 }}>
                     <Box sx={{ display: 'flex', gap: 1.5 }}>
-                        <TextField 
-                            select 
-                            label="Depósito" 
-                            fullWidth 
+                        <TextField
+                            select
+                            label="Depósito"
+                            fullWidth
                             size="small"
-                            value={qaDepot} 
-                            onChange={(e) => { setQaDepot(e.target.value); setQaPosition(''); }} 
-                            InputProps={{ sx: { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }}
+                            value={qaDepot}
+                            onChange={(e) => {
+                                setQaDepot(e.target.value);
+                                setQaPosition('');
+                            }}
+                            sx={fieldSx}
                         >
-                            <MenuItem value=""><em>Seleccionar...</em></MenuItem>
-                            {depots.map((d: any) => <MenuItem key={d.id} value={d.id}>{d.nombre}</MenuItem>)}
+                            <MenuItem value="">
+                                <em>Seleccionar...</em>
+                            </MenuItem>
+                            {depots.map((d: any) => (
+                                <MenuItem key={d.id} value={d.id}>
+                                    {d.nombre}
+                                </MenuItem>
+                            ))}
                         </TextField>
 
                         <Autocomplete
                             options={qaPositions}
                             getOptionLabel={(option: any) => option.codigo || ''}
                             isOptionEqualToValue={(option: any, value: any) => option?.id === value?.id}
-                            filterOptions={createSmartFilterOptions((p: any) => [p.codigo, p.descripcion, p.zona])}
+                            filterOptions={createSmartFilterOptions((p: any) => [p.codigo, p.descripcion, p.categoria])}
                             value={qaPositions.find((p: any) => p.id === qaPosition) || null}
                             disabled={!qaDepot}
                             fullWidth
@@ -2594,21 +3400,14 @@ export default function DashboardDepositoPage() {
                             handleHomeEndKeys
                             noOptionsText="Sin posiciones"
                             onChange={(_e, val: any) => setQaPosition(val?.id || '')}
-                            renderInput={(params) => (
-                                <TextField
-                                    {...params}
-                                    label="Posición"
-                                    placeholder="Buscar posición..."
-                                    InputProps={{ ...params.InputProps, sx: { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }}
-                                />
-                            )}
+                            renderInput={(params) => <TextField {...params} label="Posición" placeholder="Buscar posición..." sx={fieldSx} />}
                         />
                     </Box>
 
                     <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                        <Autocomplete 
-                            options={partners.filter((p: any) => p.type === 'SUPPLIER' || p.type === 'BOTH')} 
-                            getOptionLabel={(option: any) => option.name || ''} 
+                        <Autocomplete
+                            options={partners.filter((p: any) => p.type === 'SUPPLIER' || p.type === 'BOTH')}
+                            getOptionLabel={(option: any) => option.name || ''}
                             isOptionEqualToValue={(option: any, value: any) => option?.id === value?.id}
                             filterOptions={createSmartFilterOptions((p: any) => [p.name, p.taxId])}
                             value={partners.find((p: any) => p.id === qaSupplier) || null}
@@ -2620,16 +3419,25 @@ export default function DashboardDepositoPage() {
                             selectOnFocus
                             handleHomeEndKeys
                             noOptionsText="Sin proveedores"
-                            onChange={(_e, val: any) => { setQaSupplier(val?.id || ''); setQaItem(''); }}
-                            renderInput={(params) => <TextField {...params} label="Proveedor" InputProps={{ ...params.InputProps, sx: { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }} />} 
+                            onChange={(_e, val: any) => {
+                                setQaSupplier(val?.id || '');
+                                setQaItem('');
+                            }}
+                            renderInput={(params) => <TextField {...params} label="Proveedor" sx={fieldSx} />}
                         />
-                        <Button variant="outlined" sx={{ color: colors.primary, borderColor: colors.primary, height: '38px', minWidth: '38px', p: 0, borderRadius: 2 }} onClick={() => setCreatePartnerModal(true)}>+</Button>
+                        <Button
+                            variant="outlined"
+                            sx={{ color: themeTokens.accent, borderColor: themeTokens.accentBorder, height: 38, minWidth: 38, p: 0, borderRadius: 2 }}
+                            onClick={() => setCreatePartnerModal(true)}
+                        >
+                            +
+                        </Button>
                     </Box>
 
                     <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-                        <Autocomplete 
-                            options={qaFilteredItems} 
-                            getOptionLabel={(option: any) => `${option.codigoInterno} - ${option.descripcion}`} 
+                        <Autocomplete
+                            options={qaFilteredItems}
+                            getOptionLabel={(option: any) => `${option.codigoInterno} — ${option.descripcion}`}
                             isOptionEqualToValue={(option: any, value: any) => option?.id === value?.id}
                             filterOptions={createSmartFilterOptions(getItemSearchFields)}
                             value={qaFilteredItems.find((i: any) => i.id === qaItem) || null}
@@ -2642,56 +3450,71 @@ export default function DashboardDepositoPage() {
                             handleHomeEndKeys
                             noOptionsText="Sin materiales"
                             onChange={(_e, val: any) => setQaItem(val?.id || '')}
-                            renderInput={(params) => <TextField {...params} label="Material" InputProps={{ ...params.InputProps, sx: { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }} />} 
+                            renderInput={(params) => <TextField {...params} label="Material" sx={fieldSx} />}
                         />
-                        <Button variant="outlined" sx={{ color: colors.primary, borderColor: colors.primary, height: '38px', minWidth: '38px', p: 0, borderRadius: 2 }} onClick={() => setCreateItemModal(true)}>+</Button>
+                        <Button
+                            variant="outlined"
+                            sx={{ color: themeTokens.accent, borderColor: themeTokens.accentBorder, height: 38, minWidth: 38, p: 0, borderRadius: 2 }}
+                            onClick={() => setCreateItemModal(true)}
+                        >
+                            +
+                        </Button>
                     </Box>
 
-                    <TextField 
-                        label="Número de Lote" 
-                        fullWidth 
+                    <TextField
+                        label="Número de Lote / Partida"
+                        fullWidth
                         size="small"
-                        value={qaLot} 
-                        onChange={(e) => setQaLot(e.target.value)} 
-                        InputProps={{ sx: { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }} 
+                        value={qaLot}
+                        onChange={(e) => setQaLot(e.target.value)}
+                        sx={fieldSx}
                     />
 
                     <Box sx={{ display: 'flex', gap: 1.5 }}>
-                        <TextField 
-                            label={`Unidades (${qaSelectedItem?.unidadSecundaria || 'un'})`} 
-                            type="number" 
-                            fullWidth 
+                        <TextField
+                            label={`Secundaria (${formatUnitLabel(qaSelectedItem?.unidadSecundaria, 'bultos')})`}
+                            type="number"
+                            fullWidth
                             size="small"
-                            value={qaSecundaria} 
-                            onChange={(e) => handleQaSecundariaChange(e.target.value)} 
-                            InputProps={{ sx: { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }} 
+                            value={qaSecundaria}
+                            onChange={(e) => handleQaSecundariaChange(e.target.value)}
+                            sx={fieldSx}
                         />
-                        <TextField 
-                            label={`Kilos (${qaSelectedItem?.unidadPrincipal || 'kg'})`} 
-                            type="number" 
-                            fullWidth 
+                        <TextField
+                            label={`Cantidad (${formatUnitLabel(qaSelectedItem?.unidadPrincipal, 'kg')}) *`}
+                            type="number"
+                            fullWidth
                             size="small"
-                            value={qaPrincipal} 
-                            onChange={(e) => setQaPrincipal(e.target.value)} 
-                            InputProps={{ sx: { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 } }} 
+                            value={qaPrincipal}
+                            onChange={(e) => setQaPrincipal(e.target.value)}
+                            sx={fieldSx}
                         />
                     </Box>
 
-                    <Button 
-                        fullWidth 
-                        variant="contained" 
-                        size="large" 
-                        disabled={isQuickAdding} 
-                        startIcon={isQuickAdding ? <CircularProgress size={20} color="inherit" /> : <SaveIcon />} 
-                        sx={{ mt: 1, bgcolor: colors.primary, color: '#000', fontWeight: 900, borderRadius: 2.5, py: 1.2, '&:hover': { bgcolor: '#d97706' } }} 
+                    <Button
+                        fullWidth
+                        variant="contained"
+                        disableElevation
+                        disabled={isQuickAdding}
+                        startIcon={isQuickAdding ? <CircularProgress size={18} color="inherit" /> : <SaveIcon />}
+                        sx={{
+                            mt: 0.5,
+                            bgcolor: themeTokens.accent,
+                            color: '#fff',
+                            fontWeight: 800,
+                            borderRadius: 2,
+                            py: 1.1,
+                            textTransform: 'none',
+                            '&:hover': { bgcolor: themeTokens.accentHover },
+                        }}
                         onClick={handleQuickAddSubmit}
                     >
-                        {isQuickAdding ? 'REGISTRANDO...' : 'REGISTRAR STOCK'}
+                        {isQuickAdding ? 'Registrando...' : 'Registrar Stock'}
                     </Button>
                 </Box>
             </Dialog>
 
-            {/* Modal para elegir depósito y descargar Excel de Stock */}
+            {/* Exportar Excel Modal */}
             <Dialog
                 open={exportExcelModal}
                 onClose={() => setExportExcelModal(false)}
@@ -2699,26 +3522,25 @@ export default function DashboardDepositoPage() {
                 fullWidth
                 PaperProps={{
                     sx: {
-                        bgcolor: colors.bg,
-                        color: colors.text,
-                        border: `1px solid ${colors.border}`,
+                        bgcolor: themeTokens.bgSecondary,
+                        color: themeTokens.text,
+                        border: `1px solid ${themeTokens.border}`,
                         borderRadius: 3,
                         p: 2.5,
-                        boxShadow: '0 20px 60px rgba(0,0,0,0.85)',
                     },
                 }}
             >
-                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                    <Typography variant="h6" sx={{ fontWeight: 800, color: '#fff', fontSize: '1.05rem' }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
+                    <Typography variant="h6" sx={{ fontWeight: 800, color: themeTokens.text, fontSize: '1.05rem' }}>
                         Exportar Stock a Excel
                     </Typography>
-                    <IconButton size="small" onClick={() => setExportExcelModal(false)} sx={{ color: colors.textDim }}>
+                    <IconButton size="small" onClick={() => setExportExcelModal(false)} sx={{ color: themeTokens.textMuted }}>
                         <CloseIcon fontSize="small" />
                     </IconButton>
                 </Box>
 
-                <Typography variant="body2" sx={{ color: colors.textDim, mb: 2, fontSize: '0.82rem' }}>
-                    Seleccioná el depósito del cual querés descargar el listado completo de stock desglosado por posición, partida y material:
+                <Typography variant="body2" sx={{ color: themeTokens.textMuted, mb: 2, fontSize: '0.82rem' }}>
+                    Seleccioná el depósito para descargar el stock desglosado por posición, zona (Picking/Reserva), partida y material:
                 </Typography>
 
                 <TextField
@@ -2728,15 +3550,9 @@ export default function DashboardDepositoPage() {
                     size="small"
                     value={exportDepotId}
                     onChange={(e) => setExportDepotId(e.target.value)}
-                    sx={{
-                        mb: 2.5,
-                        '& .MuiInputLabel-root': { color: colors.textDim },
-                        '& .MuiOutlinedInput-root': { bgcolor: colors.inputBg, color: '#fff', borderRadius: 2 },
-                    }}
+                    sx={{ mb: 2.5, ...fieldSx }}
                 >
-                    {depots.length > 1 && (
-                        <MenuItem value="ALL">Todos los depósitos habilitados ({depots.length})</MenuItem>
-                    )}
+                    {depots.length > 1 && <MenuItem value="ALL">Todos los depósitos habilitados ({depots.length})</MenuItem>}
                     {depots.map((d: any) => (
                         <MenuItem key={d.id} value={d.id}>
                             {d.nombre} {d.planta ? `(${d.planta})` : ''}
@@ -2745,25 +3561,22 @@ export default function DashboardDepositoPage() {
                 </TextField>
 
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
-                    <Button
-                        variant="text"
-                        onClick={() => setExportExcelModal(false)}
-                        sx={{ color: colors.textDim, textTransform: 'none' }}
-                    >
+                    <Button variant="text" onClick={() => setExportExcelModal(false)} sx={{ color: themeTokens.textMuted, textTransform: 'none' }}>
                         Cancelar
                     </Button>
                     <Button
                         variant="contained"
+                        disableElevation
                         disabled={isExportingExcel}
                         startIcon={isExportingExcel ? <CircularProgress size={16} color="inherit" /> : <FileDownloadOutlinedIcon />}
                         onClick={handleDownloadStockExcel}
                         sx={{
-                            bgcolor: colors.primary,
-                            color: '#000',
+                            bgcolor: themeTokens.accent,
+                            color: '#fff',
                             fontWeight: 800,
                             borderRadius: 2,
                             textTransform: 'none',
-                            '&:hover': { bgcolor: '#d97706' },
+                            '&:hover': { bgcolor: themeTokens.accentHover },
                         }}
                     >
                         {isExportingExcel ? 'Descargando...' : 'Descargar Excel'}
@@ -2771,16 +3584,32 @@ export default function DashboardDepositoPage() {
                 </Box>
             </Dialog>
 
-            {/* Subdialogs para creación al vuelo */}
-            <CreateItemDialog open={createItemModal} onClose={() => setCreateItemModal(false)} onSuccess={(item: any) => { setQaItem(item.id); setCreateItemModal(false); }} depositoId={qaDepot} />
-            <CreatePartnerDialog open={createPartnerModal} onClose={() => setCreatePartnerModal(false)} onSuccess={(supplier: any) => { setQaSupplier(supplier.id); setCreatePartnerModal(false); }} defaultType="SUPPLIER" />
-            
+            {/* Subdialogs creación al vuelo */}
+            <CreateItemDialog
+                open={createItemModal}
+                onClose={() => setCreateItemModal(false)}
+                onSuccess={(item: any) => {
+                    setQaItem(item.id);
+                    setCreateItemModal(false);
+                }}
+                depositoId={qaDepot}
+            />
+            <CreatePartnerDialog
+                open={createPartnerModal}
+                onClose={() => setCreatePartnerModal(false)}
+                onSuccess={(supplier: any) => {
+                    setQaSupplier(supplier.id);
+                    setCreatePartnerModal(false);
+                }}
+                defaultType="SUPPLIER"
+            />
+
             <style>{`
                 .hoverable-row:hover {
-                    background-color: var(--bg-alt-row, rgba(255,255,255,0.02)) !important;
+                    background-color: var(--bg-hover-row, rgba(255,255,255,0.03)) !important;
                 }
                 .material-card-hover:hover {
-                    border-color: ${colors.primary} !important;
+                    border-color: #6366f1 !important;
                     transform: translateY(-1px);
                 }
             `}</style>

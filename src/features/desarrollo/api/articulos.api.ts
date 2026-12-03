@@ -98,7 +98,7 @@ export interface ItemArticuloEquivalencia {
         codigoSusi: string | null;
         descripcion: string;
         etapa: string | null;
-        tipo: string | null;
+        familia: string | null;
         unidadMedida: string | null;
     } | null;
 }
