@@ -189,7 +189,7 @@ export const CreateItemDialog = ({
         { skip: !open || !editTarget?.id || debouncedArtSearch.length < 2 },
     );
     const articulosOptions = useMemo(() => {
-        const list = articulosSearchRes?.data || [];
+        const list = articulosSearchRes?.items || [];
         const linkedIds = new Set(itemEquivalencias.map((e) => e.articuloId));
         return list.filter((a) => !linkedIds.has(a.id));
     }, [articulosSearchRes, itemEquivalencias]);
