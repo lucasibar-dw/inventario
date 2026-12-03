@@ -8,6 +8,7 @@ import {
 import { Undo as RevertIcon } from '@mui/icons-material';
 import PrintIcon from '@mui/icons-material/Print';
 import CloseIcon from '@mui/icons-material/Close';
+import EditIcon from '@mui/icons-material/Edit';
 import { useDeleteRemitoSalidaLineMutation } from '../../remitosSalida/api/remitos-salida.api';
 import { useDeleteRemitoEntradaLineMutation } from '../../remitosEntrada/api/remitos-entrada.api';
 
@@ -15,6 +16,7 @@ interface RemitoDetailModalProps {
     open: boolean;
     onClose: () => void;
     remito: any;
+    onEdit?: (remito: any) => void;
 }
 
 const normalize = (text: string) =>
@@ -32,7 +34,7 @@ const formatDate = (dateStr: string) => {
     return clean;
 };
 
-export const RemitoDetailModal = ({ open, onClose, remito }: RemitoDetailModalProps) => {
+export const RemitoDetailModal = ({ open, onClose, remito, onEdit }: RemitoDetailModalProps) => {
     const [deleteSalidaLine, { isLoading: isDeletingSalida }] = useDeleteRemitoSalidaLineMutation();
     const [deleteEntradaLine, { isLoading: isDeletingEntrada }] = useDeleteRemitoEntradaLineMutation();
     const [search, setSearch] = useState('');
@@ -122,6 +124,17 @@ export const RemitoDetailModal = ({ open, onClose, remito }: RemitoDetailModalPr
                     )}
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }} className="no-print">
+                    {!isSalida && isActive && onEdit && (
+                        <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<EditIcon />}
+                            onClick={() => onEdit(remito)}
+                            sx={{ color: '#f59e0b', borderColor: '#f59e0b', fontWeight: 700, borderRadius: 2 }}
+                        >
+                            Editar / Dividir
+                        </Button>
+                    )}
                     <Button 
                         size="small" 
                         variant="outlined" 

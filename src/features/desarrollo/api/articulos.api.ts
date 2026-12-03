@@ -82,6 +82,27 @@ export interface ArticuloItemEquivalencia {
     };
 }
 
+export interface ItemArticuloEquivalencia {
+    id: string;
+    articuloId: string;
+    codigoArticulo: string;
+    itemId: string;
+    codigoItem: string;
+    ordenPrioridad: number;
+    esPrincipal: boolean;
+    factorConversion: number;
+    observaciones: string | null;
+    articulo: {
+        id: string;
+        codigo: string;
+        codigoSusi: string | null;
+        descripcion: string;
+        etapa: string | null;
+        tipo: string | null;
+        unidadMedida: string | null;
+    } | null;
+}
+
 export interface ArticuloEstructura {
     id: string;
     codigoPadre: string;
@@ -301,6 +322,14 @@ export const articulosApi = api.injectEndpoints({
                 return `articulos/equivalencias/maestro?${p.toString()}`;
             },
             providesTags: ['ArticuloEquivalencias'],
+        }),
+
+        getEquivalenciasByItem: builder.query<ItemArticuloEquivalencia[], string>({
+            query: (itemId) => `articulos/equivalencias/by-item/${itemId}`,
+            providesTags: (_result, _error, itemId) => [
+                { type: 'ArticuloEquivalencias', id: `ITEM_${itemId}` },
+                'ArticuloEquivalencias',
+            ],
         }),
 
         getArticuloEquivalencias: builder.query<ArticuloItemEquivalencia[], string>({
@@ -536,6 +565,7 @@ export const {
     useCreateArticuloMutation,
     useUpdateArticuloMutation,
     useGetEquivalenciasMaestroQuery,
+    useGetEquivalenciasByItemQuery,
     useGetArticuloEquivalenciasQuery,
     useAsociarItemMutation,
     useReordenarPrioridadesMutation,

@@ -16,26 +16,24 @@ import {
     TableRow,
     CircularProgress,
     Tooltip,
-    Dialog,
-    DialogTitle,
-    DialogContent,
-    DialogActions
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
 import DeleteIcon from '@mui/icons-material/Delete';
+import EditIcon from '@mui/icons-material/Edit';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import ClearIcon from '@mui/icons-material/Clear';
 import WarehouseIcon from '@mui/icons-material/Warehouse';
 
 import {
     useGetRemitosEntradaQuery,
-    useDeleteRemitoEntradaMutation,
     useLazyGetRemitoEntradaQuery
 } from '../../features/warehouse/remitosEntrada/api/remitos-entrada.api';
 import { useGetDepotsQuery } from '../../features/warehouse/deposito/api/deposito.api';
 import { RemitoDetailModal } from '../../features/warehouse/remitos/ui/RemitoDetailModal';
 import { NuevoRemitoEntradaModal } from '../../features/warehouse/remitosEntrada/ui/NuevoRemitoEntradaModal';
+import { EditarRemitoEntradaModal } from '../../features/warehouse/remitosEntrada/ui/EditarRemitoEntradaModal';
+import { AnularRemitoEntradaModal } from '../../features/warehouse/remitosEntrada/ui/AnularRemitoEntradaModal';
 import { PaginationControls, useClientPagination } from '../../shared/pagination';
 
 const colors = {
@@ -93,12 +91,12 @@ function DebouncedSearchInput({ value, onChange, delay = 300, ...props }: any) {
 export default function RemitosEntradaPage() {
     const { data: remitos = [], isLoading, isError } = useGetRemitosEntradaQuery();
     const { data: depots = [] } = useGetDepotsQuery();
-    const [deleteRemito] = useDeleteRemitoEntradaMutation();
     const [triggerGetDetail] = useLazyGetRemitoEntradaQuery();
 
     const [showForm, setShowForm] = useState(false);
     const [selectedRemito, setSelectedRemito] = useState<any>(null);
     const [showDetail, setShowDetail] = useState(false);
+    const [editingRemitoId, setEditingRemitoId] = useState<string | null>(null);
     
     const [search, setSearch] = useState('');
     const [selectedDepotId, setSelectedDepotId] = useState('');
@@ -213,26 +211,14 @@ export default function RemitosEntradaPage() {
     };
 
     const [remitoToCancel, setRemitoToCancel] = useState<any>(null);
-    const [cancelError, setCancelError] = useState('');
-    const [isCanceling, setIsCanceling] = useState(false);
 
-    const handleConfirmCancel = async () => {
-        if (!remitoToCancel) return;
-        setIsCanceling(true);
-        setCancelError('');
-        try {
-            await deleteRemito(remitoToCancel.id).unwrap();
-            setRemitoToCancel(null);
-        } catch (err: any) {
-            setCancelError(err?.data?.message || err?.message || 'Error al anular remito de entrada');
-        } finally {
-            setIsCanceling(false);
-        }
+    const handleEdit = (e: React.MouseEvent, remito: any) => {
+        e.stopPropagation();
+        setEditingRemitoId(remito.id);
     };
 
     const handleDelete = (e: React.MouseEvent, remito: any) => {
         e.stopPropagation();
-        setCancelError('');
         setRemitoToCancel(remito);
     };
 
@@ -559,15 +545,26 @@ export default function RemitosEntradaPage() {
                                                     </Tooltip>
 
                                                     {!isAnulado && (
-                                                        <Tooltip title="Anular Remito Completo">
-                                                            <IconButton 
-                                                                size="small" 
-                                                                onClick={(e) => handleDelete(e, remito)}
-                                                                sx={{ color: colors.danger, '&:hover': { bgcolor: 'rgba(239, 68, 68, 0.15)' } }}
-                                                            >
-                                                                <DeleteIcon fontSize="small" />
-                                                            </IconButton>
-                                                        </Tooltip>
+                                                        <>
+                                                            <Tooltip title="Editar Remito / Dividir Partida">
+                                                                <IconButton
+                                                                    size="small"
+                                                                    onClick={(e) => handleEdit(e, remito)}
+                                                                    sx={{ color: colors.primary, '&:hover': { bgcolor: 'rgba(245, 158, 11, 0.15)' } }}
+                                                                >
+                                                                    <EditIcon fontSize="small" />
+                                                                </IconButton>
+                                                            </Tooltip>
+                                                            <Tooltip title="Anular Remito Completo">
+                                                                <IconButton 
+                                                                    size="small" 
+                                                                    onClick={(e) => handleDelete(e, remito)}
+                                                                    sx={{ color: colors.danger, '&:hover': { bgcolor: 'rgba(239, 68, 68, 0.15)' } }}
+                                                                >
+                                                                    <DeleteIcon fontSize="small" />
+                                                                </IconButton>
+                                                            </Tooltip>
+                                                        </>
                                                     )}
                                                 </Box>
                                             </TableCell>
@@ -612,60 +609,37 @@ export default function RemitosEntradaPage() {
                         setSelectedRemito(null);
                     }}
                     remito={selectedRemito}
+                    onEdit={(rem) => {
+                        setShowDetail(false);
+                        setSelectedRemito(null);
+                        setEditingRemitoId(rem.id);
+                    }}
                 />
             )}
-            {/* Modal de Confirmación de Anulación */}
-            <Dialog
-                open={Boolean(remitoToCancel)}
-                onClose={() => !isCanceling && setRemitoToCancel(null)}
-                PaperProps={{
-                    sx: {
-                        bgcolor: colors.bg,
-                        color: colors.text,
-                        border: `1px solid ${colors.danger}`,
-                        borderRadius: 3,
-                        p: 1,
-                        maxWidth: '460px'
-                    }
-                }}
-            >
-                <DialogTitle sx={{ fontWeight: 800, color: colors.danger }}>
-                    ⚠️ Confirmar anulación de remito
-                </DialogTitle>
-                <DialogContent>
-                    <Typography variant="body2" sx={{ color: colors.textDim, mb: 2 }}>
-                        Estás a punto de anular el remito de entrada <strong>{remitoToCancel?.numero || remitoToCancel?.documentId || 'S/N'}</strong> de <strong>{remitoToCancel?.partner?.name || remitoToCancel?.supplier?.name || 'Proveedor'}</strong>.
-                    </Typography>
-                    <Typography variant="body2" sx={{ color: colors.text, bgcolor: 'rgba(239, 68, 68, 0.1)', p: 1.5, borderRadius: 2, borderLeft: `3px solid ${colors.danger}` }}>
-                        El stock ingresado será revertido y descontado del inventario. Esta acción no se puede deshacer.
-                    </Typography>
 
-                    {cancelError && (
-                        <Box sx={{ mt: 2, p: 1.5, bgcolor: 'rgba(239, 68, 68, 0.15)', borderRadius: 2, border: `1px solid ${colors.danger}` }}>
-                            <Typography variant="caption" sx={{ color: colors.danger, fontWeight: 700 }}>
-                                ⚠️ {cancelError}
-                            </Typography>
-                        </Box>
-                    )}
-                </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2 }}>
-                    <Button 
-                        onClick={() => setRemitoToCancel(null)} 
-                        disabled={isCanceling}
-                        sx={{ color: colors.textDim, fontWeight: 700 }}
-                    >
-                        Cancelar
-                    </Button>
-                    <Button 
-                        variant="contained"
-                        onClick={handleConfirmCancel}
-                        disabled={isCanceling}
-                        sx={{ bgcolor: colors.danger, color: '#fff', fontWeight: 800, '&:hover': { bgcolor: '#dc2626' } }}
-                    >
-                        {isCanceling ? <CircularProgress size={20} sx={{ color: '#fff' }} /> : 'Sí, anular remito'}
-                    </Button>
-                </DialogActions>
-            </Dialog>
+            {/* Modal de Edición y División de Partidas */}
+            {editingRemitoId && (
+                <EditarRemitoEntradaModal
+                    open={Boolean(editingRemitoId)}
+                    remitoId={editingRemitoId}
+                    onClose={() => setEditingRemitoId(null)}
+                    onSuccess={() => {
+                        setEditingRemitoId(null);
+                    }}
+                />
+            )}
+
+            {/* Modal Inteligente de Anulación */}
+            <AnularRemitoEntradaModal
+                open={Boolean(remitoToCancel)}
+                remito={remitoToCancel}
+                onClose={() => setRemitoToCancel(null)}
+                onSuccess={() => setRemitoToCancel(null)}
+                onSwitchToEdit={(remitoId) => {
+                    setRemitoToCancel(null);
+                    setEditingRemitoId(remitoId);
+                }}
+            />
         </Box>
     );
 }

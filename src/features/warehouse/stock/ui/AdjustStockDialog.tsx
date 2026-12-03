@@ -41,7 +41,8 @@ export function AdjustStockDialog({
 
     const item = entry.batch?.item || {};
     const unitP = item.unidadPrincipal || 'kg';
-    const unitS = item.unidadSecundaria || 'un';
+    const hasUnitS = Boolean(item.unidadSecundaria);
+    const unitS = item.unidadSecundaria || 'bultos';
 
     const handleSecundariaChange = (val: string) => {
         setSecundaria(val);
@@ -88,15 +89,15 @@ export function AdjustStockDialog({
             fullWidth
             PaperProps={{
                 sx: {
-                    bgcolor: 'var(--bg-primary, #0f1117)',
+                    bgcolor: 'var(--bg-secondary, #1a1d2e)',
                     color: 'var(--text-primary, #f3f4f6)',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    border: '1px solid var(--border-color, #2a2d3e)',
                     borderRadius: 3
                 }
             }}
         >
-            <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1 }}>
-                <Typography variant="h6" sx={{ fontWeight: 800, color: '#f59e0b' }}>
+            <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1.5, borderBottom: '1px solid var(--border-color, #2a2d3e)' }}>
+                <Typography variant="h6" sx={{ fontWeight: 800, color: 'var(--text-primary, #f3f4f6)', fontSize: '1.05rem' }}>
                     Ajustar Stock Manual
                 </Typography>
                 <IconButton size="small" onClick={onClose} sx={{ color: 'var(--text-muted, #9ca3af)' }}>
@@ -104,51 +105,72 @@ export function AdjustStockDialog({
                 </IconButton>
             </DialogTitle>
 
-            <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-                <Box sx={{ p: 1.5, bgcolor: 'rgba(255, 255, 255, 0.03)', borderRadius: 2, border: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                    <Typography variant="body2" sx={{ fontWeight: 800, color: '#fff' }}>
+            <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2.5 }}>
+                <Box sx={{ p: 1.5, bgcolor: 'var(--bg-tertiary, rgba(255, 255, 255, 0.02))', borderRadius: 2, border: '1px solid var(--border-color, #2a2d3e)' }}>
+                    <Typography variant="body2" sx={{ fontWeight: 800, color: 'var(--text-primary, #f3f4f6)' }}>
                         {item.descripcion}
                     </Typography>
-                    <Box sx={{ display: 'flex', gap: 1, mt: 0.5, flexWrap: 'wrap' }}>
-                        <Chip size="small" label={`Posición: ${entry.posicion?.codigo || 'S/P'}`} sx={{ fontSize: '0.7rem' }} />
-                        <Chip size="small" label={`Lote: ${entry.batch?.lotNumber || 'S/L'}`} sx={{ fontSize: '0.7rem' }} />
+                    <Box sx={{ display: 'flex', gap: 1, mt: 0.75, flexWrap: 'wrap' }}>
+                        <Chip size="small" label={`Posición: ${entry.posicion?.codigo || 'S/P'}`} sx={{ fontSize: '0.7rem', fontWeight: 700, bgcolor: 'rgba(99, 102, 241, 0.14)', color: 'var(--text-accent, #a5b4fc)' }} />
+                        <Chip size="small" label={`Lote: ${entry.batch?.lotNumber || 'S/L'}`} sx={{ fontSize: '0.7rem', fontWeight: 700, bgcolor: 'var(--bg-action-btn, rgba(255,255,255,0.06))', color: 'var(--text-primary, #f3f4f6)' }} />
                     </Box>
                 </Box>
 
-                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 }}>
-                    <TextField
-                        label={`Cantidad Secundaria (${unitS})`}
-                        type="number"
-                        fullWidth
-                        value={secundaria}
-                        onChange={(e) => handleSecundariaChange(e.target.value)}
-                        helperText={entry.qtySecundaria != null ? `Actual: ${entry.qtySecundaria} ${unitS}` : 'Opcional'}
-                        InputProps={{ sx: { bgcolor: 'rgba(255, 255, 255, 0.05)', color: '#fff', borderRadius: 2 } }}
-                        InputLabelProps={{ sx: { color: 'var(--text-muted, #9ca3af)' } }}
-                    />
+                <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: hasUnitS || entry.qtySecundaria != null ? '1fr 1fr' : '1fr' }, gap: 2 }}>
+                    {(hasUnitS || entry.qtySecundaria != null) && (
+                        <TextField
+                            size="small"
+                            label={`Cantidad Secundaria (${unitS})`}
+                            type="number"
+                            fullWidth
+                            value={secundaria}
+                            onChange={(e) => handleSecundariaChange(e.target.value)}
+                            helperText={entry.qtySecundaria != null ? `Actual: ${entry.qtySecundaria} ${unitS}` : 'Opcional'}
+                            sx={{
+                                '& .MuiInputLabel-root': { color: 'var(--text-muted, #9ca3af)' },
+                                '& .MuiOutlinedInput-root': {
+                                    bgcolor: 'var(--bg-primary, #0f1117)',
+                                    color: 'var(--text-primary, #f3f4f6)',
+                                    borderRadius: 2,
+                                    '& fieldset': { borderColor: 'var(--border-color, #2a2d3e)' },
+                                },
+                                '& .MuiFormHelperText-root': { color: 'var(--text-muted, #9ca3af)' },
+                            }}
+                        />
+                    )}
 
                     <TextField
+                        size="small"
                         label={`Cantidad Principal (${unitP})`}
                         type="number"
                         fullWidth
                         value={principal}
                         onChange={(e) => setPrincipal(e.target.value)}
                         helperText={`Actual: ${entry.qtyPrincipal} ${unitP}`}
-                        InputProps={{ sx: { bgcolor: 'rgba(255, 255, 255, 0.05)', color: '#fff', borderRadius: 2 } }}
-                        InputLabelProps={{ sx: { color: 'var(--text-muted, #9ca3af)' } }}
+                        sx={{
+                            '& .MuiInputLabel-root': { color: 'var(--text-muted, #9ca3af)' },
+                            '& .MuiOutlinedInput-root': {
+                                bgcolor: 'var(--bg-primary, #0f1117)',
+                                color: 'var(--text-primary, #f3f4f6)',
+                                borderRadius: 2,
+                                '& fieldset': { borderColor: 'var(--border-color, #2a2d3e)' },
+                            },
+                            '& .MuiFormHelperText-root': { color: 'var(--text-muted, #9ca3af)' },
+                        }}
                     />
                 </Box>
             </DialogContent>
 
-            <DialogActions sx={{ p: 2, pt: 1 }}>
-                <Button onClick={onClose} sx={{ color: 'var(--text-muted, #9ca3af)' }}>
+            <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid var(--border-color, #2a2d3e)' }}>
+                <Button onClick={onClose} sx={{ color: 'var(--text-muted, #9ca3af)', textTransform: 'none', fontWeight: 700 }}>
                     Cancelar
                 </Button>
                 <Button
                     variant="contained"
+                    disableElevation
                     onClick={handleSave}
                     disabled={isSaving}
-                    sx={{ bgcolor: '#f59e0b', color: '#000', fontWeight: 800, borderRadius: 2, '&:hover': { bgcolor: '#d97706' } }}
+                    sx={{ bgcolor: '#6366f1', color: '#fff', fontWeight: 800, borderRadius: 2, textTransform: 'none', px: 2.5, '&:hover': { bgcolor: '#4f46e5' } }}
                 >
                     {isSaving ? 'Guardando...' : 'Aplicar Ajuste'}
                 </Button>
