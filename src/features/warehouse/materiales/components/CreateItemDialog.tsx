@@ -74,21 +74,21 @@ const inputSx = {
         fontSize: '0.82rem',
     },
     '& .MuiInputLabel-root.Mui-focused': {
-        color: '#6366f1',
+        color: '#f59e0b',
     },
     '& .MuiOutlinedInput-root': {
-        bgcolor: 'var(--bg-primary, #0f1117)',
+        bgcolor: 'var(--bg-action-btn, rgba(255,255,255,0.05))',
         color: 'var(--text-primary, #f3f4f6)',
         borderRadius: 2,
         fontSize: '0.86rem',
         '& fieldset': {
-            borderColor: 'var(--border-color, #2a2d3e)',
+            borderColor: 'rgba(255, 255, 255, 0.1)',
         },
         '&:hover fieldset': {
-            borderColor: 'var(--border-secondary, #374151)',
+            borderColor: 'rgba(255, 255, 255, 0.22)',
         },
         '&.Mui-focused fieldset': {
-            borderColor: '#6366f1',
+            borderColor: '#f59e0b',
             borderWidth: '1.5px',
         },
     },
@@ -104,15 +104,15 @@ const sectionTitleSx = {
     fontWeight: 800,
     letterSpacing: '0.07em',
     textTransform: 'uppercase' as const,
-    color: 'var(--text-muted, #9ca3af)',
+    color: '#f59e0b',
     mb: 1.25,
 };
 
 const sectionCardSx = {
     p: 2,
     borderRadius: 2.5,
-    bgcolor: 'var(--bg-tertiary, rgba(255,255,255,0.02))',
-    border: '1px solid var(--border-color, #2a2d3e)',
+    bgcolor: 'var(--bg-hover-row, rgba(255,255,255,0.03))',
+    border: '1px solid rgba(255, 255, 255, 0.08)',
 };
 
 interface CreateItemDialogProps {
@@ -389,13 +389,13 @@ export const CreateItemDialog = ({
                 maxWidth="md"
                 PaperProps={{
                     sx: {
-                        bgcolor: 'var(--bg-secondary, #1a1d2e)',
+                        bgcolor: 'var(--bg-primary, #0f1117)',
                         color: 'var(--text-primary, #f3f4f6)',
-                        border: '1px solid var(--border-color, #2a2d3e)',
-                        borderRadius: { xs: 0, sm: 3 },
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                        borderRadius: { xs: 0, sm: 3.5 },
                         m: { xs: 0, sm: 2 },
                         maxHeight: { xs: '100vh', sm: '92vh' },
-                        boxShadow: '0 24px 64px rgba(0,0,0,0.45)',
+                        boxShadow: '0 20px 60px rgba(0,0,0,0.85)',
                     },
                 }}
             >
@@ -407,7 +407,7 @@ export const CreateItemDialog = ({
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        borderBottom: '1px solid var(--border-color, #2a2d3e)',
+                        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
                     }}
                 >
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
@@ -416,9 +416,9 @@ export const CreateItemDialog = ({
                                 width: 38,
                                 height: 38,
                                 borderRadius: 2,
-                                bgcolor: 'rgba(99, 102, 241, 0.14)',
-                                border: '1px solid rgba(99, 102, 241, 0.28)',
-                                color: '#6366f1',
+                                bgcolor: 'rgba(245, 158, 11, 0.14)',
+                                border: '1px solid rgba(245, 158, 11, 0.3)',
+                                color: '#f59e0b',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -427,7 +427,7 @@ export const CreateItemDialog = ({
                             <Inventory2OutlinedIcon sx={{ fontSize: 20 }} />
                         </Box>
                         <Box>
-                            <Typography variant="h6" sx={{ fontWeight: 800, color: 'var(--text-primary, #f3f4f6)', lineHeight: 1.2, fontSize: '1.05rem' }}>
+                            <Typography variant="h6" sx={{ fontWeight: 900, color: '#fff', lineHeight: 1.2, fontSize: '1.05rem', letterSpacing: '-0.3px' }}>
                                 {editTarget ? 'Editar Ficha de Material' : 'Nuevo Material'}
                             </Typography>
                             <Typography variant="caption" sx={{ color: 'var(--text-muted, #9ca3af)' }}>
@@ -592,10 +592,10 @@ export const CreateItemDialog = ({
                                                 height: 40,
                                                 width: 40,
                                                 borderRadius: 2,
-                                                bgcolor: 'rgba(99, 102, 241, 0.12)',
-                                                border: '1px solid rgba(99, 102, 241, 0.3)',
-                                                color: '#6366f1',
-                                                '&:hover': { bgcolor: 'rgba(99, 102, 241, 0.22)' },
+                                                bgcolor: 'rgba(245, 158, 11, 0.12)',
+                                                border: '1px solid rgba(245, 158, 11, 0.3)',
+                                                color: '#f59e0b',
+                                                '&:hover': { bgcolor: 'rgba(245, 158, 11, 0.22)' },
                                             }}
                                         >
                                             <AddIcon fontSize="small" />
@@ -772,12 +772,12 @@ export const CreateItemDialog = ({
                         <Box sx={sectionCardSx}>
                             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.25 }}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-                                    <LinkIcon sx={{ fontSize: 16, color: '#6366f1' }} />
+                                    <LinkIcon sx={{ fontSize: 16, color: '#f59e0b' }} />
                                     <Typography sx={{ ...sectionTitleSx, mb: 0 }}>
                                         4. Códigos Equivalentes del Catálogo ({itemEquivalencias.length})
                                     </Typography>
                                 </Box>
-                                {loadingEquivs && <CircularProgress size={14} sx={{ color: '#6366f1' }} />}
+                                {loadingEquivs && <CircularProgress size={14} sx={{ color: '#f59e0b' }} />}
                             </Box>
 
                             <Typography variant="caption" sx={{ color: 'var(--text-muted, #9ca3af)', display: 'block', mb: 1.5 }}>
@@ -797,13 +797,13 @@ export const CreateItemDialog = ({
                                                 px: 1.4,
                                                 py: 0.9,
                                                 borderRadius: 2,
-                                                bgcolor: 'var(--bg-primary, #0f1117)',
-                                                border: '1px solid var(--border-color, #2a2d3e)',
+                                                bgcolor: 'rgba(255, 255, 255, 0.03)',
+                                                border: '1px solid rgba(255, 255, 255, 0.08)',
                                             }}
                                         >
                                             <Box sx={{ minWidth: 0, flex: 1 }}>
                                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
-                                                    <Typography variant="body2" sx={{ fontWeight: 800, color: '#6366f1', fontSize: '0.8rem' }}>
+                                                    <Typography variant="body2" sx={{ fontWeight: 800, color: '#f59e0b', fontSize: '0.8rem' }}>
                                                         {eq.codigoArticulo}
                                                     </Typography>
                                                     {eq.articulo?.codigoSusi && (
@@ -814,8 +814,8 @@ export const CreateItemDialog = ({
                                                                 height: 18,
                                                                 fontSize: '0.65rem',
                                                                 fontWeight: 700,
-                                                                bgcolor: 'rgba(99, 102, 241, 0.14)',
-                                                                color: 'var(--text-accent, #a5b4fc)',
+                                                                bgcolor: 'rgba(56, 189, 248, 0.14)',
+                                                                color: '#38bdf8',
                                                             }}
                                                         />
                                                     )}
@@ -871,7 +871,7 @@ export const CreateItemDialog = ({
                                         py: 1,
                                         mb: 1.5,
                                         borderRadius: 2,
-                                        border: '1px dashed var(--border-color, #2a2d3e)',
+                                        border: '1px dashed rgba(255, 255, 255, 0.12)',
                                         color: 'var(--text-muted, #9ca3af)',
                                         fontSize: '0.78rem',
                                     }}
@@ -912,18 +912,19 @@ export const CreateItemDialog = ({
                                 <Button
                                     variant="contained"
                                     size="small"
+                                    disableElevation
                                     disabled={!selectedArticuloToLink || isLinking}
                                     onClick={handleLinkArticulo}
                                     sx={{
                                         height: 40,
                                         px: 2,
                                         borderRadius: 2,
-                                        fontWeight: 700,
+                                        fontWeight: 800,
                                         textTransform: 'none',
-                                        bgcolor: '#6366f1',
-                                        color: '#fff',
+                                        bgcolor: '#f59e0b',
+                                        color: '#000',
                                         whiteSpace: 'nowrap',
-                                        '&:hover': { bgcolor: '#4f46e5' },
+                                        '&:hover': { bgcolor: '#d97706' },
                                     }}
                                 >
                                     {isLinking ? 'Vinculando...' : 'Vincular'}
@@ -940,7 +941,7 @@ export const CreateItemDialog = ({
                     {/* SECCIONES OPCIONALES COLAPSABLES: Empaque + Hilado/Producción */}
                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.2 }}>
                         {/* Acordeón Empaque / Conversión */}
-                        <Box sx={{ borderRadius: 2.5, border: '1px solid var(--border-color, #2a2d3e)', overflow: 'hidden' }}>
+                        <Box sx={{ borderRadius: 2.5, border: '1px solid rgba(255, 255, 255, 0.08)', overflow: 'hidden' }}>
                             <Box
                                 onClick={() => setShowPackingSection((v) => !v)}
                                 sx={{
@@ -950,8 +951,8 @@ export const CreateItemDialog = ({
                                     justifyContent: 'space-between',
                                     alignItems: 'center',
                                     cursor: 'pointer',
-                                    bgcolor: 'var(--bg-tertiary, rgba(255,255,255,0.02))',
-                                    '&:hover': { bgcolor: 'var(--bg-hover-dynamic, rgba(255,255,255,0.04))' },
+                                    bgcolor: 'var(--bg-hover-row, rgba(255,255,255,0.03))',
+                                    '&:hover': { bgcolor: 'rgba(255,255,255,0.05)' },
                                 }}
                             >
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -962,7 +963,7 @@ export const CreateItemDialog = ({
                                         <Chip
                                             size="small"
                                             label="Configurado"
-                                            sx={{ height: 18, fontSize: '0.62rem', fontWeight: 700, bgcolor: 'rgba(99, 102, 241, 0.14)', color: '#6366f1' }}
+                                            sx={{ height: 18, fontSize: '0.62rem', fontWeight: 700, bgcolor: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b' }}
                                         />
                                     )}
                                 </Box>
@@ -973,7 +974,7 @@ export const CreateItemDialog = ({
                                 )}
                             </Box>
                             <Collapse in={showPackingSection}>
-                                <Divider sx={{ borderColor: 'var(--border-color, #2a2d3e)' }} />
+                                <Divider sx={{ borderColor: 'rgba(255, 255, 255, 0.08)' }} />
                                 <Box sx={{ p: 2, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.8 }}>
                                     <TextField
                                         size="small"
@@ -1012,7 +1013,7 @@ export const CreateItemDialog = ({
                         </Box>
 
                         {/* Acordeón Hilado / Producción */}
-                        <Box sx={{ borderRadius: 2.5, border: '1px solid var(--border-color, #2a2d3e)', overflow: 'hidden' }}>
+                        <Box sx={{ borderRadius: 2.5, border: '1px solid rgba(255, 255, 255, 0.08)', overflow: 'hidden' }}>
                             <Box
                                 onClick={() => setShowHiladoSection((v) => !v)}
                                 sx={{
@@ -1022,8 +1023,8 @@ export const CreateItemDialog = ({
                                     justifyContent: 'space-between',
                                     alignItems: 'center',
                                     cursor: 'pointer',
-                                    bgcolor: 'var(--bg-tertiary, rgba(255,255,255,0.02))',
-                                    '&:hover': { bgcolor: 'var(--bg-hover-dynamic, rgba(255,255,255,0.04))' },
+                                    bgcolor: 'var(--bg-hover-row, rgba(255,255,255,0.03))',
+                                    '&:hover': { bgcolor: 'rgba(255,255,255,0.05)' },
                                 }}
                             >
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -1045,7 +1046,7 @@ export const CreateItemDialog = ({
                                 )}
                             </Box>
                             <Collapse in={showHiladoSection}>
-                                <Divider sx={{ borderColor: 'var(--border-color, #2a2d3e)' }} />
+                                <Divider sx={{ borderColor: 'rgba(255, 255, 255, 0.08)' }} />
                                 <Box sx={{ p: 2, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.8 }}>
                                     <TextField
                                         size="small"
@@ -1097,7 +1098,7 @@ export const CreateItemDialog = ({
                     sx={{
                         px: 3,
                         py: 2,
-                        borderTop: '1px solid var(--border-color, #2a2d3e)',
+                        borderTop: '1px solid rgba(255, 255, 255, 0.08)',
                         justifyContent: 'flex-end',
                         gap: 1.2,
                     }}
@@ -1119,13 +1120,13 @@ export const CreateItemDialog = ({
                         disableElevation
                         disabled={isLoading || !form.descripcion.trim()}
                         sx={{
-                            bgcolor: '#6366f1',
-                            color: '#fff',
+                            bgcolor: '#f59e0b',
+                            color: '#000',
                             fontWeight: 800,
                             px: 3,
                             borderRadius: 2,
                             textTransform: 'none',
-                            '&:hover': { bgcolor: '#4f46e5' },
+                            '&:hover': { bgcolor: '#d97706' },
                         }}
                     >
                         {isLoading ? (editTarget ? 'Guardando...' : 'Creando...') : editTarget ? 'Guardar Cambios' : 'Crear Material'}
@@ -1141,14 +1142,14 @@ export const CreateItemDialog = ({
                 fullWidth
                 PaperProps={{
                     sx: {
-                        bgcolor: 'var(--bg-secondary, #1a1d2e)',
+                        bgcolor: 'var(--bg-primary, #0f1117)',
                         color: 'var(--text-primary, #f3f4f6)',
-                        border: '1px solid var(--border-color, #2a2d3e)',
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
                         borderRadius: 3,
                     },
                 }}
             >
-                <DialogTitle sx={{ fontWeight: 800, fontSize: '1rem' }}>Nueva Categoría de Material</DialogTitle>
+                <DialogTitle sx={{ fontWeight: 800, fontSize: '1rem', color: '#f59e0b' }}>Nueva Categoría de Material</DialogTitle>
                 <DialogContent>
                     <Typography variant="body2" sx={{ color: 'var(--text-muted, #9ca3af)', mb: 2, fontSize: '0.82rem' }}>
                         Ingresá el nombre de la nueva categoría para este depósito.
@@ -1177,7 +1178,7 @@ export const CreateItemDialog = ({
                         disabled={isCreatingCategory || !newCategoryName.trim()}
                         variant="contained"
                         disableElevation
-                        sx={{ bgcolor: '#6366f1', color: '#fff', fontWeight: 700, borderRadius: 2, textTransform: 'none', '&:hover': { bgcolor: '#4f46e5' } }}
+                        sx={{ bgcolor: '#f59e0b', color: '#000', fontWeight: 800, borderRadius: 2, textTransform: 'none', '&:hover': { bgcolor: '#d97706' } }}
                     >
                         {isCreatingCategory ? 'Creando...' : 'Crear'}
                     </Button>

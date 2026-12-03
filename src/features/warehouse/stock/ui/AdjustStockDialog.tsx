@@ -89,15 +89,15 @@ export function AdjustStockDialog({
             fullWidth
             PaperProps={{
                 sx: {
-                    bgcolor: 'var(--bg-secondary, #1a1d2e)',
+                    bgcolor: 'var(--bg-primary, #0f1117)',
                     color: 'var(--text-primary, #f3f4f6)',
-                    border: '1px solid var(--border-color, #2a2d3e)',
+                    border: '1px solid rgba(255, 255, 255, 0.1)',
                     borderRadius: 3
                 }
             }}
         >
-            <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1.5, borderBottom: '1px solid var(--border-color, #2a2d3e)' }}>
-                <Typography variant="h6" sx={{ fontWeight: 800, color: 'var(--text-primary, #f3f4f6)', fontSize: '1.05rem' }}>
+            <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pb: 1.5, borderBottom: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                <Typography variant="h6" sx={{ fontWeight: 800, color: '#f59e0b', fontSize: '1.05rem' }}>
                     Ajustar Stock Manual
                 </Typography>
                 <IconButton size="small" onClick={onClose} sx={{ color: 'var(--text-muted, #9ca3af)' }}>
@@ -106,13 +106,13 @@ export function AdjustStockDialog({
             </DialogTitle>
 
             <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 2.5 }}>
-                <Box sx={{ p: 1.5, bgcolor: 'var(--bg-tertiary, rgba(255, 255, 255, 0.02))', borderRadius: 2, border: '1px solid var(--border-color, #2a2d3e)' }}>
+                <Box sx={{ p: 1.5, bgcolor: 'rgba(255, 255, 255, 0.03)', borderRadius: 2, border: '1px solid rgba(255, 255, 255, 0.08)' }}>
                     <Typography variant="body2" sx={{ fontWeight: 800, color: 'var(--text-primary, #f3f4f6)' }}>
                         {item.descripcion}
                     </Typography>
                     <Box sx={{ display: 'flex', gap: 1, mt: 0.75, flexWrap: 'wrap' }}>
-                        <Chip size="small" label={`Posición: ${entry.posicion?.codigo || 'S/P'}`} sx={{ fontSize: '0.7rem', fontWeight: 700, bgcolor: 'rgba(99, 102, 241, 0.14)', color: 'var(--text-accent, #a5b4fc)' }} />
-                        <Chip size="small" label={`Lote: ${entry.batch?.lotNumber || 'S/L'}`} sx={{ fontSize: '0.7rem', fontWeight: 700, bgcolor: 'var(--bg-action-btn, rgba(255,255,255,0.06))', color: 'var(--text-primary, #f3f4f6)' }} />
+                        <Chip size="small" label={`Posición: ${entry.posicion?.codigo || 'S/P'}`} sx={{ fontSize: '0.7rem', fontWeight: 700, bgcolor: 'rgba(56, 189, 248, 0.14)', color: '#38bdf8' }} />
+                        <Chip size="small" label={`Lote: ${entry.batch?.lotNumber || 'S/L'}`} sx={{ fontSize: '0.7rem', fontWeight: 700, bgcolor: 'rgba(255, 255, 255, 0.06)', color: 'var(--text-primary, #f3f4f6)' }} />
                     </Box>
                 </Box>
 
@@ -128,11 +128,13 @@ export function AdjustStockDialog({
                             helperText={entry.qtySecundaria != null ? `Actual: ${entry.qtySecundaria} ${unitS}` : 'Opcional'}
                             sx={{
                                 '& .MuiInputLabel-root': { color: 'var(--text-muted, #9ca3af)' },
+                                '& .MuiInputLabel-root.Mui-focused': { color: '#f59e0b' },
                                 '& .MuiOutlinedInput-root': {
-                                    bgcolor: 'var(--bg-primary, #0f1117)',
+                                    bgcolor: 'rgba(255, 255, 255, 0.05)',
                                     color: 'var(--text-primary, #f3f4f6)',
                                     borderRadius: 2,
-                                    '& fieldset': { borderColor: 'var(--border-color, #2a2d3e)' },
+                                    '& fieldset': { borderColor: 'rgba(255, 255, 255, 0.1)' },
+                                    '&.Mui-focused fieldset': { borderColor: '#f59e0b' },
                                 },
                                 '& .MuiFormHelperText-root': { color: 'var(--text-muted, #9ca3af)' },
                             }}
@@ -149,11 +151,13 @@ export function AdjustStockDialog({
                         helperText={`Actual: ${entry.qtyPrincipal} ${unitP}`}
                         sx={{
                             '& .MuiInputLabel-root': { color: 'var(--text-muted, #9ca3af)' },
+                            '& .MuiInputLabel-root.Mui-focused': { color: '#f59e0b' },
                             '& .MuiOutlinedInput-root': {
-                                bgcolor: 'var(--bg-primary, #0f1117)',
+                                bgcolor: 'rgba(255, 255, 255, 0.05)',
                                 color: 'var(--text-primary, #f3f4f6)',
                                 borderRadius: 2,
-                                '& fieldset': { borderColor: 'var(--border-color, #2a2d3e)' },
+                                '& fieldset': { borderColor: 'rgba(255, 255, 255, 0.1)' },
+                                '&.Mui-focused fieldset': { borderColor: '#f59e0b' },
                             },
                             '& .MuiFormHelperText-root': { color: 'var(--text-muted, #9ca3af)' },
                         }}
@@ -161,7 +165,7 @@ export function AdjustStockDialog({
                 </Box>
             </DialogContent>
 
-            <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid var(--border-color, #2a2d3e)' }}>
+            <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
                 <Button onClick={onClose} sx={{ color: 'var(--text-muted, #9ca3af)', textTransform: 'none', fontWeight: 700 }}>
                     Cancelar
                 </Button>
@@ -170,7 +174,7 @@ export function AdjustStockDialog({
                     disableElevation
                     onClick={handleSave}
                     disabled={isSaving}
-                    sx={{ bgcolor: '#6366f1', color: '#fff', fontWeight: 800, borderRadius: 2, textTransform: 'none', px: 2.5, '&:hover': { bgcolor: '#4f46e5' } }}
+                    sx={{ bgcolor: '#f59e0b', color: '#000', fontWeight: 800, borderRadius: 2, textTransform: 'none', px: 2.5, '&:hover': { bgcolor: '#d97706' } }}
                 >
                     {isSaving ? 'Guardando...' : 'Aplicar Ajuste'}
                 </Button>

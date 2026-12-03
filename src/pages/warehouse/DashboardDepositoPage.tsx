@@ -77,32 +77,35 @@ import { useIsMobile } from '../../shared/ui';
 import { PaginationControls, useClientPagination } from '../../shared/pagination';
 import { createSmartFilterOptions, getItemSearchFields } from '../../shared/utils/search';
 
-// Paleta moderna basada en variables CSS (soporte total Dark + Light)
+// Paleta original de Centro de Comando (Amber + Dark Glass)
 const themeTokens = {
-    accent: '#6366f1',
-    accentHover: '#4f46e5',
-    accentSoft: 'rgba(99, 102, 241, 0.14)',
-    accentBorder: 'rgba(99, 102, 241, 0.3)',
+    accent: '#f59e0b',
+    accentHover: '#d97706',
+    accentTextOnFill: '#000000',
+    accentSoft: 'rgba(245, 158, 11, 0.12)',
+    accentBorder: 'rgba(245, 158, 11, 0.3)',
     bgPrimary: 'var(--bg-primary, #0f1117)',
-    bgSecondary: 'var(--bg-secondary, #1a1d2e)',
-    bgTertiary: 'var(--bg-tertiary, #141622)',
-    bgHover: 'var(--bg-hover-row, rgba(255,255,255,0.03))',
-    border: 'var(--border-color, #2a2d3e)',
-    borderStrong: 'var(--border-secondary, #374151)',
+    bgSecondary: 'var(--bg-hover-row, rgba(255,255,255,0.03))',
+    bgModal: 'var(--bg-primary, #0f1117)',
+    bgTertiary: 'rgba(0, 0, 0, 0.25)',
+    bgHover: 'var(--bg-hover-row, rgba(255,255,255,0.04))',
+    inputBg: 'var(--bg-action-btn, rgba(255,255,255,0.05))',
+    border: 'rgba(255, 255, 255, 0.08)',
+    borderStrong: 'rgba(255, 255, 255, 0.16)',
     text: 'var(--text-primary, #f3f4f6)',
     textSecondary: 'var(--text-secondary, #d1d5db)',
     textMuted: 'var(--text-muted, #9ca3af)',
-    textAccent: 'var(--text-accent, #a5b4fc)',
+    textAccent: '#f59e0b',
     picking: '#10b981',
-    pickingSoft: 'rgba(16, 185, 129, 0.14)',
+    pickingSoft: 'rgba(16, 185, 129, 0.15)',
     pickingBorder: 'rgba(16, 185, 129, 0.35)',
     fifo: '#f59e0b',
-    fifoSoft: 'rgba(245, 158, 11, 0.14)',
+    fifoSoft: 'rgba(245, 158, 11, 0.16)',
     fifoBorder: 'rgba(245, 158, 11, 0.35)',
-    move: '#3b82f6',
-    moveHover: '#2563eb',
-    moveSoft: 'rgba(59, 130, 246, 0.14)',
-    moveBorder: 'rgba(59, 130, 246, 0.32)',
+    move: '#38bdf8',
+    moveHover: '#0284c7',
+    moveSoft: 'rgba(56, 189, 248, 0.14)',
+    moveBorder: 'rgba(56, 189, 248, 0.32)',
     danger: '#ef4444',
     dangerSoft: 'rgba(239, 68, 68, 0.12)',
     dangerBorder: 'rgba(239, 68, 68, 0.3)',
@@ -112,7 +115,7 @@ const fieldSx = {
     '& .MuiInputLabel-root': { color: themeTokens.textMuted, fontSize: '0.82rem' },
     '& .MuiInputLabel-root.Mui-focused': { color: themeTokens.accent },
     '& .MuiOutlinedInput-root': {
-        bgcolor: themeTokens.bgPrimary,
+        bgcolor: themeTokens.inputBg,
         color: themeTokens.text,
         borderRadius: 2,
         fontSize: '0.86rem',
@@ -1183,7 +1186,7 @@ export default function DashboardDepositoPage() {
             return (
                 <Tooltip title="Siguiente posición a consumir por orden FIFO (partida más antigua, posición más chica en reserva)">
                     <Chip
-                        label="FIFO · Próximo a salir"
+                        label="FIFO"
                         size="small"
                         sx={{
                             height: 20,
@@ -1275,7 +1278,7 @@ export default function DashboardDepositoPage() {
                         onClick={() => setQuickAddModal(true)}
                         sx={{
                             bgcolor: themeTokens.accent,
-                            color: '#fff',
+                            color: '#000',
                             fontWeight: 800,
                             borderRadius: 2,
                             px: 2,
@@ -1372,7 +1375,7 @@ export default function DashboardDepositoPage() {
                     <Box
                         sx={{
                             display: 'flex',
-                            bgcolor: themeTokens.bgPrimary,
+                            bgcolor: themeTokens.inputBg,
                             borderRadius: 2,
                             p: 0.35,
                             border: `1px solid ${themeTokens.border}`,
@@ -1383,7 +1386,7 @@ export default function DashboardDepositoPage() {
                                 onClick={() => setViewMode('list')}
                                 size="small"
                                 sx={{
-                                    color: viewMode === 'list' ? '#fff' : themeTokens.textMuted,
+                                    color: viewMode === 'list' ? '#000' : themeTokens.textMuted,
                                     bgcolor: viewMode === 'list' ? themeTokens.accent : 'transparent',
                                     borderRadius: 1.5,
                                     '&:hover': { bgcolor: viewMode === 'list' ? themeTokens.accentHover : themeTokens.bgHover },
@@ -1397,7 +1400,7 @@ export default function DashboardDepositoPage() {
                                 onClick={() => setViewMode('grid')}
                                 size="small"
                                 sx={{
-                                    color: viewMode === 'grid' ? '#fff' : themeTokens.textMuted,
+                                    color: viewMode === 'grid' ? '#000' : themeTokens.textMuted,
                                     bgcolor: viewMode === 'grid' ? themeTokens.accent : 'transparent',
                                     borderRadius: 1.5,
                                     '&:hover': { bgcolor: viewMode === 'grid' ? themeTokens.accentHover : themeTokens.bgHover },
@@ -1582,22 +1585,8 @@ export default function DashboardDepositoPage() {
                                             </Typography>
                                         )}
 
-                                        {/* Badges de estado compactos (sin lista de posiciones) */}
+                                        {/* Badges de estado compactos (sin lista de posiciones ni cartel PICKING a nivel material) */}
                                         <Box sx={{ display: 'flex', gap: 0.6, flexWrap: 'wrap', mt: 1 }}>
-                                            {group.hasPicking && (
-                                                <Chip
-                                                    size="small"
-                                                    label="PICKING"
-                                                    sx={{
-                                                        height: 20,
-                                                        fontSize: '0.63rem',
-                                                        fontWeight: 900,
-                                                        bgcolor: themeTokens.pickingSoft,
-                                                        color: themeTokens.picking,
-                                                        border: `1px solid ${themeTokens.pickingBorder}`,
-                                                    }}
-                                                />
-                                            )}
                                             {group.isLowStock && (
                                                 <Chip
                                                     size="small"
@@ -1614,12 +1603,12 @@ export default function DashboardDepositoPage() {
                                             )}
                                             <Chip
                                                 size="small"
-                                                label={`${group.entries.length} ${group.entries.length === 1 ? 'registro' : 'registros'}`}
+                                                label={`${group.entries.length} ${group.entries.length === 1 ? 'posición' : 'posiciones'}`}
                                                 sx={{
                                                     height: 20,
                                                     fontSize: '0.65rem',
                                                     fontWeight: 700,
-                                                    bgcolor: themeTokens.bgPrimary,
+                                                    bgcolor: themeTokens.inputBg,
                                                     color: themeTokens.textMuted,
                                                     border: `1px solid ${themeTokens.border}`,
                                                 }}
@@ -1778,20 +1767,6 @@ export default function DashboardDepositoPage() {
                                                     <Typography sx={{ fontWeight: 700, color: themeTokens.text, fontSize: '0.84rem' }}>
                                                         {group.item.descripcion}
                                                     </Typography>
-                                                    {group.hasPicking && (
-                                                        <Chip
-                                                            size="small"
-                                                            label="PICKING"
-                                                            sx={{
-                                                                height: 18,
-                                                                fontSize: '0.6rem',
-                                                                fontWeight: 900,
-                                                                bgcolor: themeTokens.pickingSoft,
-                                                                color: themeTokens.picking,
-                                                                border: `1px solid ${themeTokens.pickingBorder}`,
-                                                            }}
-                                                        />
-                                                    )}
                                                     {group.isLowStock && (
                                                         <Tooltip title={`Stock por debajo del mínimo (${group.item.stockMinimo} ${uPrinc})`}>
                                                             <Chip
@@ -1846,10 +1821,10 @@ export default function DashboardDepositoPage() {
                                                         py: 0.3,
                                                         px: 1.3,
                                                         bgcolor: isExpanded ? themeTokens.accent : 'transparent',
-                                                        color: isExpanded ? '#fff' : themeTokens.accent,
+                                                        color: isExpanded ? '#000' : themeTokens.accent,
                                                         borderColor: themeTokens.accentBorder,
                                                         borderRadius: 1.8,
-                                                        fontWeight: 700,
+                                                        fontWeight: 800,
                                                         textTransform: 'none',
                                                         '&:hover': {
                                                             bgcolor: isExpanded ? themeTokens.accentHover : themeTokens.accentSoft,
@@ -2179,7 +2154,7 @@ export default function DashboardDepositoPage() {
                         bottom: 20,
                         right: 20,
                         bgcolor: themeTokens.accent,
-                        color: '#fff',
+                        color: '#000',
                         zIndex: 100,
                         '&:hover': { bgcolor: themeTokens.accentHover },
                     }}
@@ -2196,7 +2171,7 @@ export default function DashboardDepositoPage() {
                     onClose={() => setDetailGroupId(null)}
                     PaperProps={{
                         sx: {
-                            bgcolor: themeTokens.bgSecondary,
+                            bgcolor: themeTokens.bgModal,
                             color: themeTokens.text,
                             borderTop: { xs: 'none', sm: `2px solid ${themeTokens.accent}` },
                             borderRadius: { xs: 0, sm: '20px 20px 0 0' },
@@ -2521,10 +2496,11 @@ export default function DashboardDepositoPage() {
                     fullWidth
                     PaperProps={{
                         sx: {
-                            bgcolor: themeTokens.bgSecondary,
+                            bgcolor: themeTokens.bgModal,
                             color: themeTokens.text,
-                            border: { xs: 'none', sm: `1px solid ${themeTokens.border}` },
-                            borderRadius: { xs: 0, sm: 3 },
+                            border: { xs: 'none', sm: `1px solid ${themeTokens.move}` },
+                            borderRadius: { xs: 0, sm: 3.5 },
+                            boxShadow: '0 16px 48px rgba(0,0,0,0.8)',
                             maxHeight: { xs: '100vh', sm: '92vh' },
                             display: 'flex',
                             flexDirection: 'column',
@@ -3072,14 +3048,14 @@ export default function DashboardDepositoPage() {
                         sx={{
                             width: '92%',
                             maxWidth: 450,
-                            bgcolor: themeTokens.bgSecondary,
-                            border: `1px solid ${themeTokens.border}`,
+                            bgcolor: themeTokens.bgModal,
+                            border: `1px solid ${themeTokens.accent}`,
                             borderRadius: 3,
                             p: 2.5,
                             outline: 'none',
                         }}
                     >
-                        <Typography variant="h6" sx={{ fontWeight: 800, mb: 1.5, color: themeTokens.text, fontSize: '1.05rem' }}>
+                        <Typography variant="h6" sx={{ fontWeight: 800, mb: 1.5, color: themeTokens.accent, fontSize: '1.05rem' }}>
                             Observación de Partida
                         </Typography>
                         <TextField
@@ -3106,7 +3082,7 @@ export default function DashboardDepositoPage() {
                                 onClick={handleUpdateObs}
                                 sx={{
                                     bgcolor: themeTokens.accent,
-                                    color: '#fff',
+                                    color: '#000',
                                     fontWeight: 800,
                                     borderRadius: 2,
                                     textTransform: 'none',
@@ -3139,14 +3115,14 @@ export default function DashboardDepositoPage() {
                                 sx={{
                                     width: '92%',
                                     maxWidth: 480,
-                                    bgcolor: themeTokens.bgSecondary,
-                                    border: `1px solid ${themeTokens.border}`,
+                                    bgcolor: themeTokens.bgModal,
+                                    border: `1px solid ${themeTokens.accent}`,
                                     borderRadius: 3,
                                     p: 2.5,
                                     outline: 'none',
                                 }}
                             >
-                                <Typography variant="h6" sx={{ fontWeight: 800, mb: 1.5, color: themeTokens.text, fontSize: '1.05rem' }}>
+                                <Typography variant="h6" sx={{ fontWeight: 900, mb: 1.5, color: themeTokens.accent, fontSize: '1.05rem' }}>
                                     Despacho Directo
                                 </Typography>
 
@@ -3266,7 +3242,7 @@ export default function DashboardDepositoPage() {
                                         onClick={handleDespachoSubmit}
                                         sx={{
                                             bgcolor: themeTokens.accent,
-                                            color: '#fff',
+                                            color: '#000',
                                             fontWeight: 800,
                                             borderRadius: 2,
                                             textTransform: 'none',
@@ -3288,9 +3264,9 @@ export default function DashboardDepositoPage() {
                 onClose={() => setEmptyPositionsModal(false)}
                 PaperProps={{
                     sx: {
-                        bgcolor: themeTokens.bgSecondary,
+                        bgcolor: themeTokens.bgModal,
                         color: themeTokens.text,
-                        borderTop: `2px solid ${themeTokens.picking}`,
+                        borderTop: `2px solid ${themeTokens.move}`,
                         borderTopLeftRadius: 20,
                         borderTopRightRadius: 20,
                         p: { xs: 2, sm: 3 },
@@ -3298,12 +3274,13 @@ export default function DashboardDepositoPage() {
                         maxWidth: 720,
                         margin: '0 auto',
                         width: '100%',
+                        boxShadow: '0 -8px 32px rgba(0,0,0,0.8)',
                     },
                 }}
             >
                 <Box sx={{ width: 44, height: 4, bgcolor: themeTokens.borderStrong, borderRadius: 2, mx: 'auto', mb: 2 }} />
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                    <Typography variant="h6" sx={{ fontWeight: 800, color: themeTokens.picking, fontSize: '1.05rem' }}>
+                    <Typography variant="h6" sx={{ fontWeight: 900, color: themeTokens.move, fontSize: '1.05rem' }}>
                         Posiciones Libres ({emptyPositions.length})
                     </Typography>
                     <IconButton onClick={() => setEmptyPositionsModal(false)} sx={{ color: themeTokens.textMuted }}>
@@ -3344,17 +3321,18 @@ export default function DashboardDepositoPage() {
                 fullWidth
                 PaperProps={{
                     sx: {
-                        bgcolor: themeTokens.bgSecondary,
+                        bgcolor: themeTokens.bgModal,
                         color: themeTokens.text,
                         border: `1px solid ${themeTokens.border}`,
-                        borderRadius: 3,
+                        borderRadius: 3.5,
                         p: { xs: 2, sm: 3 },
+                        boxShadow: '0 20px 60px rgba(0,0,0,0.85)',
                     },
                 }}
             >
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                    <Typography variant="h6" sx={{ fontWeight: 800, color: themeTokens.text, fontSize: '1.05rem' }}>
-                        Carga Rápida de Stock
+                    <Typography variant="h6" sx={{ fontWeight: 900, color: themeTokens.accent, fontSize: '1.05rem', letterSpacing: '-0.3px' }}>
+                        ⚡ CARGA RÁPIDA DE STOCK
                     </Typography>
                     <IconButton onClick={() => setQuickAddModal(false)} sx={{ color: themeTokens.textMuted }}>
                         <CloseIcon />
@@ -3500,9 +3478,9 @@ export default function DashboardDepositoPage() {
                         sx={{
                             mt: 0.5,
                             bgcolor: themeTokens.accent,
-                            color: '#fff',
-                            fontWeight: 800,
-                            borderRadius: 2,
+                            color: '#000',
+                            fontWeight: 900,
+                            borderRadius: 2.5,
                             py: 1.1,
                             textTransform: 'none',
                             '&:hover': { bgcolor: themeTokens.accentHover },
@@ -3522,11 +3500,12 @@ export default function DashboardDepositoPage() {
                 fullWidth
                 PaperProps={{
                     sx: {
-                        bgcolor: themeTokens.bgSecondary,
+                        bgcolor: themeTokens.bgModal,
                         color: themeTokens.text,
                         border: `1px solid ${themeTokens.border}`,
                         borderRadius: 3,
                         p: 2.5,
+                        boxShadow: '0 20px 60px rgba(0,0,0,0.85)',
                     },
                 }}
             >
@@ -3572,7 +3551,7 @@ export default function DashboardDepositoPage() {
                         onClick={handleDownloadStockExcel}
                         sx={{
                             bgcolor: themeTokens.accent,
-                            color: '#fff',
+                            color: '#000',
                             fontWeight: 800,
                             borderRadius: 2,
                             textTransform: 'none',
@@ -3609,7 +3588,7 @@ export default function DashboardDepositoPage() {
                     background-color: var(--bg-hover-row, rgba(255,255,255,0.03)) !important;
                 }
                 .material-card-hover:hover {
-                    border-color: #6366f1 !important;
+                    border-color: #f59e0b !important;
                     transform: translateY(-1px);
                 }
             `}</style>
