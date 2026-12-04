@@ -102,15 +102,24 @@ export default function ChequeoInventarioPage() {
     /* ────────── Handlers ────────── */
     const handleStartCheck = useCallback(async () => {
         if (!depotId) return;
+        let forceClosePrevious = false;
+        if (existingCheck) {
+            const ok = window.confirm(
+                'Ya existe un chequeo de inventario en progreso para este depósito. ¿Querés cerrarlo e iniciar uno nuevo? (Si elegís Cancelar podés retomarlo sin perder el avance)'
+            );
+            if (!ok) return;
+            forceClosePrevious = true;
+        }
         try {
-            const result = await createCheck({ depositoId: depotId }).unwrap();
+            const result = await createCheck({ depositoId: depotId, forceClosePrevious }).unwrap();
             setActiveCheckId(result.id);
             setCurrentIdx(0);
             setPhase('check');
-        } catch (e) {
+        } catch (e: any) {
             console.error('Error creating check:', e);
+            alert(e?.data?.message || 'No se pudo iniciar el chequeo de inventario.');
         }
-    }, [depotId, createCheck]);
+    }, [depotId, existingCheck, createCheck]);
 
     const handleResumeCheck = useCallback(() => {
         if (existingCheck) {

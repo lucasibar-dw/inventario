@@ -63,8 +63,14 @@ export default function BulkEditPositionsModal({ views, itemCategories, items = 
 
     const handleApply = async () => {
         if (!hasChanges) return;
-        if (estado === 'off' && withStock.length > 0 &&
-            !window.confirm(`${withStock.length} de las posiciones seleccionadas tienen stock. ¿Desactivarlas igual?`)) return;
+        if (estado === 'off' && withStock.length > 0) {
+            const codes = withStock.slice(0, 5).map(v => v.pos.codigo).join(', ');
+            const extra = withStock.length > 5 ? ` y ${withStock.length - 5} más` : '';
+            setErrors([
+                `No se puede desactivar en lote porque ${withStock.length} posición(es) todavía tienen mercadería adentro (${codes}${extra}). Vacialas o desactivalas individualmente reubicando su stock.`
+            ]);
+            return;
+        }
 
         setErrors([]);
         setProgress({ done: 0, total: views.length });

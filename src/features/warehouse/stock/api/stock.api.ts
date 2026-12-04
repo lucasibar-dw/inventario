@@ -37,7 +37,7 @@ export const stockApi = api.injectEndpoints({
         }),
         moveStock: builder.mutation<void, {
             depositoId: string; posicionIdOrigen: string; posicionIdDestino: string;
-            itemId: string; lotId: string; qtyPrincipal: number; qtySecundaria?: number | null; fecha: string;
+            itemId: string; lotId: string; qtyPrincipal: number; qtySecundaria?: number | null; fecha: string; observaciones?: string;
         }>({
             query: (body) => ({ url: 'stock/move', method: 'POST', body }),
             invalidatesTags: ['Stock'],

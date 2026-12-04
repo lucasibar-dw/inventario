@@ -322,6 +322,8 @@ export default function DashboardDepositoPage() {
     const [moveEntry, setMoveEntry] = useState<any>(null);
     const [moveDestDepot, setMoveDestDepot] = useState<string>('');
     const [moveDestPos, setMoveDestPos] = useState<string>('');
+    const [moveObs, setMoveObs] = useState<string>('');
+    const [moveError, setMoveError] = useState<string>('');
     const [moveItemsState, setMoveItemsState] = useState<
         Record<string, { selected: boolean; kilos: string; cajas: string; isManualKilos: boolean }>
     >({});
@@ -334,7 +336,7 @@ export default function DashboardDepositoPage() {
     );
 
     // Consulta de stock global SOLO cuando se abre el modal de Mover (ahorra tráfico en carga inicial)
-    const { data: globalStock = [] } = useGetStockQuery({}, { skip: !moveModal });
+    const { data: globalStock = [], isFetching: isFetchingGlobalStock } = useGetStockQuery({}, { skip: !moveModal });
 
     const getConversionRatio = (entry: any) => {
         if (!entry) return null;
@@ -426,6 +428,8 @@ export default function DashboardDepositoPage() {
         const entryDepot = entry.depositoId || depotId;
         setMoveDestDepot(entryDepot);
         setMoveDestPos('');
+        setMoveObs('');
+        setMoveError('');
 
         const pool = globalStock.length > 0 ? globalStock : rawStock;
         const positionItems = entry.posicionId
@@ -436,27 +440,14 @@ export default function DashboardDepositoPage() {
         const initialMap: Record<string, { selected: boolean; kilos: string; cajas: string; isManualKilos: boolean }> = {};
         itemsToInit.forEach((item: any) => {
             const isTarget = item.id === entry.id;
-            const totalSec = Number(item.qtySecundaria || 0);
             const totalPrinc = Number(item.qtyPrincipal || 0);
-            let defaultSec = '';
-            let defaultPrinc = String(totalPrinc);
+            const defaultSec = item.qtySecundaria ? String(item.qtySecundaria) : '';
 
-            if (totalSec > 0) {
-                defaultSec = totalSec > 1 ? '1' : String(totalSec);
-                const ratio = getConversionRatio(item);
-                if (ratio != null) {
-                    defaultPrinc = String(Math.min(totalPrinc, Math.round(Number(defaultSec) * ratio * 100) / 100));
-                } else if (totalSec === 1) {
-                    defaultPrinc = String(totalPrinc);
-                } else {
-                    defaultPrinc = String(Math.round((totalPrinc / totalSec) * 100) / 100);
-                }
-            }
-
+            // Por defecto precargamos el total de la línea para mover completo sin riesgo de dejar saldos atrás
             initialMap[item.id] = {
                 selected: isTarget,
-                kilos: isTarget ? defaultPrinc : String(totalPrinc),
-                cajas: isTarget ? defaultSec : item.qtySecundaria ? String(item.qtySecundaria) : '',
+                kilos: String(totalPrinc),
+                cajas: defaultSec,
                 isManualKilos: false,
             };
         });
@@ -742,6 +733,26 @@ export default function DashboardDepositoPage() {
         return destPositions.find((p: any) => p.id === moveDestPos) || null;
     }, [destPositions, moveDestPos]);
 
+    const pickingPositionsSuggested = useMemo(() => {
+        if (!moveEntry || !destPositions.length || isPickingPosition(moveEntry)) return [];
+        const itemId = moveEntry.batch?.item?.id || moveEntry.itemId;
+        const candidates = destPositions.filter((p: any) => p.isPicking && isUsableEmptyPosition(p));
+        // Priorizar picking que ya tiene el mismo material, luego picking vacías, ordenado por código
+        return candidates
+            .filter(
+                (p: any) =>
+                    !p.isOccupied ||
+                    p.currentStock?.some((s: any) => (s.batch?.item?.id || s.itemId) === itemId),
+            )
+            .sort((a: any, b: any) => {
+                const aSame = a.currentStock?.some((s: any) => (s.batch?.item?.id || s.itemId) === itemId) ? 0 : 1;
+                const bSame = b.currentStock?.some((s: any) => (s.batch?.item?.id || s.itemId) === itemId) ? 0 : 1;
+                if (aSame !== bSame) return aSame - bSame;
+                return String(a.codigo || '').localeCompare(String(b.codigo || ''), 'es', { numeric: true });
+            })
+            .slice(0, 4);
+    }, [moveEntry, destPositions]);
+
     const sameItemPositions = useMemo(() => {
         if (!moveEntry || !destPositions.length) return [];
         const itemId = moveEntry.batch?.item?.id || moveEntry.itemId;
@@ -749,14 +760,19 @@ export default function DashboardDepositoPage() {
             .filter(
                 (p: any) =>
                     p.id !== moveEntry.posicionId &&
+                    !p.isPicking &&
                     p.currentStock?.some((s: any) => (s.batch?.item?.id || s.itemId) === itemId),
             )
+            .sort((a: any, b: any) => String(a.codigo || '').localeCompare(String(b.codigo || ''), 'es', { numeric: true }))
             .slice(0, 4);
     }, [moveEntry, destPositions]);
 
     const emptyPositionsSuggested = useMemo(() => {
         if (!destPositions.length) return [];
-        return destPositions.filter((p: any) => !p.isOccupied && isUsableEmptyPosition(p)).slice(0, 4);
+        return destPositions
+            .filter((p: any) => !p.isOccupied && !p.isPicking && isUsableEmptyPosition(p))
+            .sort((a: any, b: any) => String(a.codigo || '').localeCompare(String(b.codigo || ''), 'es', { numeric: true }))
+            .slice(0, 4);
     }, [destPositions]);
 
     const originStockItems = useMemo(() => {
@@ -798,10 +814,26 @@ export default function DashboardDepositoPage() {
         [selectedLinesToMove],
     );
 
-    const totalCajasToMove = useMemo(
-        () => selectedLinesToMove.reduce((acc, curr) => acc + (curr.cajas || 0), 0),
-        [selectedLinesToMove],
-    );
+    const moveSummaryLabel = useMemo(() => {
+        if (selectedLinesToMove.length === 0) return 'Nada seleccionado';
+        const byPrinc = new Map<string, number>();
+        const bySec = new Map<string, number>();
+        selectedLinesToMove.forEach((line) => {
+            const uP = formatUnitLabel(line.entry.batch?.item?.unidadPrincipal, 'kg');
+            byPrinc.set(uP, (byPrinc.get(uP) || 0) + line.kilos);
+            if (line.cajas && line.cajas > 0) {
+                const uS = formatUnitLabel(line.entry.batch?.item?.unidadSecundaria, 'bultos');
+                bySec.set(uS, (bySec.get(uS) || 0) + line.cajas);
+            }
+        });
+        const princStr = Array.from(byPrinc.entries())
+            .map(([u, total]) => `${total.toFixed(1)} ${u}`)
+            .join(' + ');
+        const secStr = Array.from(bySec.entries())
+            .map(([u, total]) => `${total} ${u}`)
+            .join(' + ');
+        return `${princStr}${secStr ? ` · ${secStr}` : ''} (${selectedLinesToMove.length} ${selectedLinesToMove.length === 1 ? 'lote' : 'lotes'})`;
+    }, [selectedLinesToMove]);
 
     const allLinesSelected = useMemo(
         () => originStockItems.length > 0 && originStockItems.every((item: any) => !!moveItemsState[item.id]?.selected),
@@ -809,6 +841,7 @@ export default function DashboardDepositoPage() {
     );
 
     const handleToggleAllLinesOrTarget = () => {
+        setMoveError('');
         if (allLinesSelected) {
             const next: Record<string, any> = {};
             originStockItems.forEach((item: any) => {
@@ -827,12 +860,13 @@ export default function DashboardDepositoPage() {
     };
 
     const handleConfirmMove = async () => {
+        setMoveError('');
         if (!moveEntry || !moveDestDepot || !moveDestPos) {
-            alert('Por favor seleccioná una posición de destino.');
+            setMoveError('Seleccioná una posición de destino.');
             return;
         }
         if (selectedLinesToMove.length === 0) {
-            alert('Seleccioná al menos un ítem con cantidad válida para mover.');
+            setMoveError('Seleccioná al menos un ítem con cantidad válida para mover.');
             return;
         }
 
@@ -841,12 +875,12 @@ export default function DashboardDepositoPage() {
             const uS = formatUnitLabel(line.entry.batch?.item?.unidadSecundaria, 'bultos');
             const maxPrinc = Number(line.entry.qtyPrincipal || 0);
             if (line.kilos > maxPrinc + 0.001) {
-                alert(`Para ${line.entry.batch?.item?.codigoInterno} no podés mover más de ${maxPrinc} ${uP} disponibles.`);
+                setMoveError(`Para ${line.entry.batch?.item?.codigoInterno} no podés mover más de ${maxPrinc} ${uP} disponibles.`);
                 return;
             }
             const maxSec = Number(line.entry.qtySecundaria || 0);
             if (line.cajas !== null && maxSec > 0 && line.cajas > maxSec) {
-                alert(`Para ${line.entry.batch?.item?.codigoInterno} no podés mover más de ${maxSec} ${uS} disponibles.`);
+                setMoveError(`Para ${line.entry.batch?.item?.codigoInterno} no podés mover más de ${maxSec} ${uS} disponibles.`);
                 return;
             }
         }
@@ -854,7 +888,7 @@ export default function DashboardDepositoPage() {
         try {
             const destPosName = destPositions.find((p: any) => p.id === moveDestPos)?.codigo || 'la nueva posición';
             const originPosName = moveEntry.posicion?.codigo || 'S/P';
-            const moveUnit = formatUnitLabel(moveEntry.batch?.item?.unidadPrincipal, 'kg');
+            const customObs = moveObs.trim() || `Transferencia de ${originPosName} a ${destPosName}`;
 
             if (selectedLinesToMove.length === 1) {
                 const single = selectedLinesToMove[0];
@@ -867,6 +901,7 @@ export default function DashboardDepositoPage() {
                     qtyPrincipal: single.kilos,
                     qtySecundaria: single.cajas,
                     fecha: new Date().toISOString(),
+                    observaciones: customObs,
                 }).unwrap();
             } else {
                 await bulkMoveStockMutation({
@@ -880,18 +915,20 @@ export default function DashboardDepositoPage() {
                         qtySecundaria: line.cajas,
                     })),
                     fecha: new Date().toISOString(),
-                    observaciones: `Transferencia de ${originPosName} a ${destPosName}`,
+                    observaciones: customObs,
                 }).unwrap();
             }
 
             setFeedbackToast({
-                msg: `Movimiento completado: ${totalKilosToMove.toFixed(1)} ${moveUnit} (${selectedLinesToMove.length} lote/s) → ${destPosName}`,
+                msg: `Movimiento completado: ${moveSummaryLabel} → ${destPosName}`,
                 severity: 'success',
             });
             setMoveModal(false);
             setMoveEntry(null);
+            setMoveObs('');
+            setMoveError('');
         } catch (err: any) {
-            alert(err?.data?.message || err?.message || 'Error al realizar el movimiento');
+            setMoveError(err?.data?.message || err?.message || 'Error al realizar el movimiento');
         }
     };
 
@@ -2002,14 +2039,14 @@ export default function DashboardDepositoPage() {
                                                                                     onClick={() => openQuickMove(entry)}
                                                                                     sx={{
                                                                                         bgcolor: themeTokens.move,
-                                                                                        color: '#fff',
-                                                                                        fontWeight: 700,
+                                                                                        color: '#000',
+                                                                                        fontWeight: 800,
                                                                                         fontSize: '0.73rem',
                                                                                         textTransform: 'none',
                                                                                         py: 0.35,
                                                                                         px: 1.2,
                                                                                         borderRadius: 1.6,
-                                                                                        '&:hover': { bgcolor: themeTokens.moveHover },
+                                                                                        '&:hover': { bgcolor: themeTokens.moveHover, color: '#fff' },
                                                                                     }}
                                                                                 >
                                                                                     Mover
@@ -2372,14 +2409,14 @@ export default function DashboardDepositoPage() {
                                                         onClick={() => openQuickMove(entry)}
                                                         sx={{
                                                             bgcolor: themeTokens.move,
-                                                            color: '#fff',
-                                                            fontWeight: 700,
+                                                            color: '#000',
+                                                            fontWeight: 800,
                                                             fontSize: '0.72rem',
                                                             textTransform: 'none',
                                                             py: 0.25,
                                                             px: 1,
                                                             borderRadius: 1.5,
-                                                            '&:hover': { bgcolor: themeTokens.moveHover },
+                                                            '&:hover': { bgcolor: themeTokens.moveHover, color: '#fff' },
                                                         }}
                                                     >
                                                         Mover
@@ -2549,9 +2586,26 @@ export default function DashboardDepositoPage() {
                         </IconButton>
                     </DialogTitle>
 
-                    <DialogContent sx={{ p: { xs: 2, sm: 2.5 }, display: 'flex', flexDirection: 'column', gap: 2.2 }}>
-                        {/* 1. ORIGEN */}
-                        <Box sx={{ p: 2, bgcolor: themeTokens.bgTertiary, borderRadius: 2.5, border: `1px solid ${themeTokens.border}` }}>
+                    <DialogContent sx={{ p: { xs: 2, sm: 2.5 }, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        {moveError && (
+                            <Alert
+                                severity="error"
+                                onClose={() => setMoveError('')}
+                                sx={{
+                                    bgcolor: themeTokens.dangerSoft,
+                                    color: '#fca5a5',
+                                    border: `1px solid ${themeTokens.dangerBorder}`,
+                                    borderRadius: 2,
+                                    fontSize: '0.8rem',
+                                    fontWeight: 700,
+                                }}
+                            >
+                                {moveError}
+                            </Alert>
+                        )}
+
+                        {/* 1. ORIGEN (Compacto si hay 1 solo lote, lista con checkboxes si hay varios) */}
+                        <Box sx={{ p: 1.8, bgcolor: themeTokens.bgTertiary, borderRadius: 2.5, border: `1px solid ${themeTokens.border}` }}>
                             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, mb: 1.2 }}>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                     <Typography
@@ -2560,11 +2614,13 @@ export default function DashboardDepositoPage() {
                                     >
                                         1. Origen: Posición {moveEntry.posicion?.codigo || 'S/P'}
                                     </Typography>
-                                    <Chip
-                                        size="small"
-                                        label={`${originStockItems.length} ${originStockItems.length === 1 ? 'lote' : 'lotes'}`}
-                                        sx={{ height: 20, fontSize: '0.67rem', fontWeight: 800, bgcolor: themeTokens.moveSoft, color: themeTokens.move }}
-                                    />
+                                    {originStockItems.length > 1 && (
+                                        <Chip
+                                            size="small"
+                                            label={`${originStockItems.length} lotes en pallet`}
+                                            sx={{ height: 20, fontSize: '0.67rem', fontWeight: 800, bgcolor: themeTokens.moveSoft, color: themeTokens.move }}
+                                        />
+                                    )}
                                 </Box>
                                 {originStockItems.length > 1 && (
                                     <Button
@@ -2586,15 +2642,25 @@ export default function DashboardDepositoPage() {
                                 )}
                             </Box>
 
-                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.1, maxHeight: { xs: 260, sm: 300 }, overflowY: 'auto', pr: 0.5 }}>
+                            <Box
+                                sx={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: 1.1,
+                                    ...(originStockItems.length > 1
+                                        ? { maxHeight: { xs: 240, sm: 280 }, overflowY: 'auto', pr: 0.5 }
+                                        : {}),
+                                }}
+                            >
                                 {originStockItems.map((entry: any) => {
+                                    const isSingleLot = originStockItems.length === 1;
                                     const lineState = moveItemsState[entry.id] || {
-                                        selected: false,
-                                        kilos: '',
-                                        cajas: '',
+                                        selected: isSingleLot,
+                                        kilos: String(entry.qtyPrincipal || 0),
+                                        cajas: entry.qtySecundaria ? String(entry.qtySecundaria) : '',
                                         isManualKilos: false,
                                     };
-                                    const isSelected = !!lineState.selected;
+                                    const isSelected = isSingleLot || !!lineState.selected;
                                     const maxPrinc = Number(entry.qtyPrincipal || 0);
                                     const maxSec = Number(entry.qtySecundaria || 0);
                                     const uPrinc = formatUnitLabel(entry.batch?.item?.unidadPrincipal, 'kg');
@@ -2604,59 +2670,99 @@ export default function DashboardDepositoPage() {
                                         <Box
                                             key={entry.id}
                                             sx={{
-                                                p: 1.5,
+                                                p: 1.4,
                                                 borderRadius: 2,
                                                 border: `1px solid ${isSelected ? themeTokens.moveBorder : themeTokens.border}`,
                                                 bgcolor: isSelected ? themeTokens.moveSoft : themeTokens.bgSecondary,
                                             }}
                                         >
                                             <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-                                                <Checkbox
-                                                    size="small"
-                                                    checked={isSelected}
-                                                    onChange={() => handleLineToggle(entry.id)}
-                                                    sx={{ p: 0.2, mt: 0.2, color: themeTokens.textMuted, '&.Mui-checked': { color: themeTokens.move } }}
-                                                />
+                                                {!isSingleLot && (
+                                                    <Checkbox
+                                                        size="small"
+                                                        checked={isSelected}
+                                                        onChange={() => {
+                                                            setMoveError('');
+                                                            handleLineToggle(entry.id);
+                                                        }}
+                                                        sx={{ p: 0.2, mt: 0.2, color: themeTokens.textMuted, '&.Mui-checked': { color: themeTokens.move } }}
+                                                    />
+                                                )}
                                                 <Box sx={{ flex: 1 }}>
-                                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
-                                                        <Typography variant="caption" sx={{ color: themeTokens.accent, fontWeight: 800 }}>
-                                                            {entry.batch?.item?.codigoInterno}
+                                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
+                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
+                                                            <Typography variant="caption" sx={{ color: themeTokens.accent, fontWeight: 800 }}>
+                                                                {entry.batch?.item?.codigoInterno}
+                                                            </Typography>
+                                                            <Chip
+                                                                size="small"
+                                                                label={`Lote: ${entry.batch?.lotNumber || '—'}`}
+                                                                sx={{ height: 18, fontSize: '0.65rem', fontWeight: 700, bgcolor: themeTokens.bgPrimary, color: themeTokens.text }}
+                                                            />
+                                                        </Box>
+                                                        <Typography variant="caption" sx={{ color: themeTokens.textMuted, fontSize: '0.72rem' }}>
+                                                            Disp:{' '}
+                                                            <strong style={{ color: themeTokens.picking }}>
+                                                                {maxPrinc.toFixed(1)} {uPrinc}
+                                                            </strong>
+                                                            {maxSec > 0 && ` · ${maxSec} ${uSec}`}
                                                         </Typography>
-                                                        <Chip
-                                                            size="small"
-                                                            label={`Lote: ${entry.batch?.lotNumber || '—'}`}
-                                                            sx={{ height: 18, fontSize: '0.65rem', fontWeight: 700, bgcolor: themeTokens.bgPrimary, color: themeTokens.text }}
-                                                        />
                                                     </Box>
                                                     <Typography variant="body2" sx={{ fontWeight: 800, color: themeTokens.text, mt: 0.2 }}>
                                                         {entry.batch?.item?.descripcion}
-                                                    </Typography>
-                                                    <Typography variant="caption" sx={{ color: themeTokens.textMuted, fontSize: '0.72rem', display: 'block', mt: 0.3 }}>
-                                                        Disponible:{' '}
-                                                        <strong style={{ color: themeTokens.picking }}>
-                                                            {maxPrinc.toFixed(1)} {uPrinc}
-                                                        </strong>
-                                                        {maxSec > 0 && ` • ${maxSec} ${uSec}`}
                                                     </Typography>
                                                 </Box>
                                             </Box>
 
                                             {isSelected && (
-                                                <Box sx={{ mt: 1.2, pt: 1.2, borderTop: `1px dashed ${themeTokens.border}`, display: 'flex', flexDirection: 'column', gap: 1.2 }}>
+                                                <Box sx={{ mt: 1.1, pt: 1.1, borderTop: `1px dashed ${themeTokens.border}`, display: 'flex', flexDirection: 'column', gap: 1.1 }}>
                                                     {maxSec > 0 && (
                                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexWrap: 'wrap' }}>
                                                             <Typography variant="caption" sx={{ color: themeTokens.textMuted, fontSize: '0.7rem', fontWeight: 700 }}>
-                                                                Rápido:
+                                                                Cantidad rápida:
                                                             </Typography>
+                                                            {maxSec > 1 && (
+                                                                <Button
+                                                                    size="small"
+                                                                    variant={String(lineState.cajas) === String(maxSec) ? 'contained' : 'outlined'}
+                                                                    disableElevation
+                                                                    onClick={() => {
+                                                                        setMoveError('');
+                                                                        handleLineCajasChange(entry, String(maxSec));
+                                                                    }}
+                                                                    sx={{
+                                                                        height: 24,
+                                                                        fontSize: '0.7rem',
+                                                                        fontWeight: 800,
+                                                                        p: '0 9px',
+                                                                        borderRadius: 1.5,
+                                                                        textTransform: 'none',
+                                                                        bgcolor:
+                                                                            String(lineState.cajas) === String(maxSec)
+                                                                                ? themeTokens.accent
+                                                                                : 'transparent',
+                                                                        color:
+                                                                            String(lineState.cajas) === String(maxSec)
+                                                                                ? '#000'
+                                                                                : themeTokens.accent,
+                                                                        borderColor: themeTokens.accentBorder,
+                                                                    }}
+                                                                >
+                                                                    Todo ({maxSec})
+                                                                </Button>
+                                                            )}
                                                             {[1, 2, 3, 5, 10]
-                                                                .filter((n) => n <= maxSec)
+                                                                .filter((n) => n < maxSec)
                                                                 .map((num) => (
                                                                     <Button
                                                                         key={num}
                                                                         size="small"
                                                                         variant={String(lineState.cajas) === String(num) ? 'contained' : 'outlined'}
                                                                         disableElevation
-                                                                        onClick={() => handleLineCajasChange(entry, String(num))}
+                                                                        onClick={() => {
+                                                                            setMoveError('');
+                                                                            handleLineCajasChange(entry, String(num));
+                                                                        }}
                                                                         sx={{
                                                                             minWidth: 32,
                                                                             height: 24,
@@ -2671,7 +2777,7 @@ export default function DashboardDepositoPage() {
                                                                                     : 'transparent',
                                                                             color:
                                                                                 String(lineState.cajas) === String(num)
-                                                                                    ? '#fff'
+                                                                                    ? '#000'
                                                                                     : themeTokens.textSecondary,
                                                                             borderColor:
                                                                                 String(lineState.cajas) === String(num)
@@ -2682,33 +2788,6 @@ export default function DashboardDepositoPage() {
                                                                         {num} {uSec}
                                                                     </Button>
                                                                 ))}
-                                                            {maxSec > 1 && (
-                                                                <Button
-                                                                    size="small"
-                                                                    variant={String(lineState.cajas) === String(maxSec) ? 'contained' : 'outlined'}
-                                                                    disableElevation
-                                                                    onClick={() => handleLineCajasChange(entry, String(maxSec))}
-                                                                    sx={{
-                                                                        height: 24,
-                                                                        fontSize: '0.7rem',
-                                                                        fontWeight: 700,
-                                                                        p: '0 8px',
-                                                                        borderRadius: 1.5,
-                                                                        textTransform: 'none',
-                                                                        bgcolor:
-                                                                            String(lineState.cajas) === String(maxSec)
-                                                                                ? themeTokens.accent
-                                                                                : 'transparent',
-                                                                        color:
-                                                                            String(lineState.cajas) === String(maxSec)
-                                                                                ? '#fff'
-                                                                                : themeTokens.accent,
-                                                                        borderColor: themeTokens.accentBorder,
-                                                                    }}
-                                                                >
-                                                                    Todo ({maxSec})
-                                                                </Button>
-                                                            )}
                                                         </Box>
                                                     )}
 
@@ -2720,7 +2799,10 @@ export default function DashboardDepositoPage() {
                                                                 size="small"
                                                                 placeholder={maxSec > 0 ? `Máx: ${maxSec}` : '0'}
                                                                 value={lineState.cajas}
-                                                                onChange={(e) => handleLineCajasChange(entry, e.target.value)}
+                                                                onChange={(e) => {
+                                                                    setMoveError('');
+                                                                    handleLineCajasChange(entry, e.target.value);
+                                                                }}
                                                                 sx={{ flex: '1 1 130px', ...fieldSx }}
                                                             />
                                                         )}
@@ -2730,7 +2812,10 @@ export default function DashboardDepositoPage() {
                                                             size="small"
                                                             placeholder={`Máx: ${maxPrinc}`}
                                                             value={lineState.kilos}
-                                                            onChange={(e) => handleLineKilosChange(entry.id, e.target.value)}
+                                                            onChange={(e) => {
+                                                                setMoveError('');
+                                                                handleLineKilosChange(entry.id, e.target.value);
+                                                            }}
                                                             sx={{ flex: '1 1 130px', ...fieldSx }}
                                                         />
                                                     </Box>
@@ -2743,16 +2828,53 @@ export default function DashboardDepositoPage() {
                         </Box>
 
                         {/* 2. DESTINO */}
-                        <Box sx={{ p: 2, bgcolor: themeTokens.bgTertiary, borderRadius: 2.5, border: `1px solid ${themeTokens.border}` }}>
-                            <Typography
-                                variant="subtitle2"
-                                sx={{ color: themeTokens.textMuted, fontWeight: 800, textTransform: 'uppercase', fontSize: '0.73rem', mb: 1.3 }}
-                            >
-                                2. Posición de Destino
-                            </Typography>
+                        <Box sx={{ p: 1.8, bgcolor: themeTokens.bgTertiary, borderRadius: 2.5, border: `1px solid ${themeTokens.border}` }}>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.2 }}>
+                                <Typography
+                                    variant="subtitle2"
+                                    sx={{ color: themeTokens.textMuted, fontWeight: 800, textTransform: 'uppercase', fontSize: '0.73rem' }}
+                                >
+                                    2. Posición de Destino
+                                </Typography>
+                                {isFetchingGlobalStock && (
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
+                                        <CircularProgress size={12} sx={{ color: themeTokens.move }} />
+                                        <Typography variant="caption" sx={{ color: themeTokens.textMuted, fontSize: '0.68rem' }}>
+                                            Actualizando ocupación...
+                                        </Typography>
+                                    </Box>
+                                )}
+                            </Box>
 
-                            {(sameItemPositions.length > 0 || emptyPositionsSuggested.length > 0) && (
-                                <Box sx={{ mb: 1.5, display: 'flex', flexDirection: 'column', gap: 0.8 }}>
+                            {(pickingPositionsSuggested.length > 0 || sameItemPositions.length > 0 || emptyPositionsSuggested.length > 0) && (
+                                <Box sx={{ mb: 1.4, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+                                    {pickingPositionsSuggested.length > 0 && (
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.7, flexWrap: 'wrap' }}>
+                                            <Typography variant="caption" sx={{ color: themeTokens.picking, fontSize: '0.7rem', fontWeight: 800 }}>
+                                                Bajar a Picking:
+                                            </Typography>
+                                            {pickingPositionsSuggested.map((p: any) => (
+                                                <Chip
+                                                    key={p.id}
+                                                    size="small"
+                                                    label={`${p.codigo} · PICKING`}
+                                                    onClick={() => {
+                                                        setMoveError('');
+                                                        setMoveDestPos(p.id);
+                                                    }}
+                                                    sx={{
+                                                        height: 22,
+                                                        fontSize: '0.71rem',
+                                                        fontWeight: 800,
+                                                        bgcolor: moveDestPos === p.id ? themeTokens.picking : themeTokens.pickingSoft,
+                                                        color: moveDestPos === p.id ? '#000' : themeTokens.picking,
+                                                        border: `1px solid ${themeTokens.pickingBorder}`,
+                                                        cursor: 'pointer',
+                                                    }}
+                                                />
+                                            ))}
+                                        </Box>
+                                    )}
                                     {sameItemPositions.length > 0 && (
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.7, flexWrap: 'wrap' }}>
                                             <Typography variant="caption" sx={{ color: themeTokens.accent, fontSize: '0.7rem', fontWeight: 800 }}>
@@ -2762,14 +2884,17 @@ export default function DashboardDepositoPage() {
                                                 <Chip
                                                     key={p.id}
                                                     size="small"
-                                                    label={`${p.codigo}${p.isPicking ? ' · PICKING' : ''}`}
-                                                    onClick={() => setMoveDestPos(p.id)}
+                                                    label={p.codigo}
+                                                    onClick={() => {
+                                                        setMoveError('');
+                                                        setMoveDestPos(p.id);
+                                                    }}
                                                     sx={{
                                                         height: 22,
                                                         fontSize: '0.71rem',
                                                         fontWeight: 800,
                                                         bgcolor: moveDestPos === p.id ? themeTokens.accent : themeTokens.accentSoft,
-                                                        color: moveDestPos === p.id ? '#fff' : themeTokens.textAccent,
+                                                        color: moveDestPos === p.id ? '#000' : themeTokens.textAccent,
                                                         border: `1px solid ${themeTokens.accentBorder}`,
                                                         cursor: 'pointer',
                                                     }}
@@ -2779,22 +2904,25 @@ export default function DashboardDepositoPage() {
                                     )}
                                     {emptyPositionsSuggested.length > 0 && (
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.7, flexWrap: 'wrap' }}>
-                                            <Typography variant="caption" sx={{ color: themeTokens.picking, fontSize: '0.7rem', fontWeight: 800 }}>
-                                                Posiciones libres:
+                                            <Typography variant="caption" sx={{ color: themeTokens.move, fontSize: '0.7rem', fontWeight: 800 }}>
+                                                Libres en reserva:
                                             </Typography>
                                             {emptyPositionsSuggested.map((p: any) => (
                                                 <Chip
                                                     key={p.id}
                                                     size="small"
-                                                    label={`${p.codigo}${p.isPicking ? ' · PICKING' : ''}`}
-                                                    onClick={() => setMoveDestPos(p.id)}
+                                                    label={p.codigo}
+                                                    onClick={() => {
+                                                        setMoveError('');
+                                                        setMoveDestPos(p.id);
+                                                    }}
                                                     sx={{
                                                         height: 22,
                                                         fontSize: '0.71rem',
                                                         fontWeight: 800,
-                                                        bgcolor: moveDestPos === p.id ? themeTokens.picking : themeTokens.pickingSoft,
-                                                        color: moveDestPos === p.id ? '#fff' : themeTokens.picking,
-                                                        border: `1px solid ${themeTokens.pickingBorder}`,
+                                                        bgcolor: moveDestPos === p.id ? themeTokens.move : themeTokens.moveSoft,
+                                                        color: moveDestPos === p.id ? '#000' : themeTokens.move,
+                                                        border: `1px solid ${themeTokens.moveBorder}`,
                                                         cursor: 'pointer',
                                                     }}
                                                 />
@@ -2814,6 +2942,7 @@ export default function DashboardDepositoPage() {
                                         onChange={(e) => {
                                             setMoveDestDepot(e.target.value);
                                             setMoveDestPos('');
+                                            setMoveError('');
                                         }}
                                         sx={{ flex: '1 1 180px', ...fieldSx }}
                                     >
@@ -2827,6 +2956,7 @@ export default function DashboardDepositoPage() {
 
                                 <Autocomplete
                                     options={destPositions}
+                                    loading={isFetchingGlobalStock}
                                     getOptionLabel={(option: any) => option.codigo || ''}
                                     isOptionEqualToValue={(option: any, value: any) => option?.id === value?.id}
                                     filterOptions={createSmartFilterOptions((opt: any) => [opt.codigo, opt.contentsSummary, opt.categoria])}
@@ -2888,7 +3018,10 @@ export default function DashboardDepositoPage() {
                                         </Box>
                                     )}
                                     value={destPositions.find((p: any) => p.id === moveDestPos) || null}
-                                    onChange={(_e, val: any) => setMoveDestPos(val?.id || '')}
+                                    onChange={(_e, val: any) => {
+                                        setMoveError('');
+                                        setMoveDestPos(val?.id || '');
+                                    }}
                                     size="small"
                                     sx={{ flex: '2 1 240px', ...fieldSx }}
                                     renderInput={(params) => (
@@ -2896,7 +3029,7 @@ export default function DashboardDepositoPage() {
                                             {...params}
                                             label="Posición Destino *"
                                             placeholder="Escribí posición y Enter..."
-                                            autoFocus
+                                            autoFocus={!isMobile}
                                             onKeyDown={(e) => {
                                                 if (e.key === 'Enter' && moveDestPos && selectedLinesToMove.length > 0 && totalKilosToMove > 0 && !isMovingStock) {
                                                     e.preventDefault();
@@ -2943,7 +3076,7 @@ export default function DashboardDepositoPage() {
                                         <Typography variant="subtitle2" sx={{ color: themeTokens.fifo, fontWeight: 800, mb: 0.8 }}>
                                             Posición {selectedDestPosData.codigo} Ocupada ({selectedDestStock.length} lote/s existentes)
                                         </Typography>
-                                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.7, maxHeight: 160, overflowY: 'auto' }}>
+                                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.7, maxHeight: 150, overflowY: 'auto' }}>
                                             {selectedDestStock.map((s: any, idx: number) => (
                                                 <Box
                                                     key={idx}
@@ -2978,12 +3111,23 @@ export default function DashboardDepositoPage() {
                                     </Box>
                                 )
                             ) : (
-                                <Box sx={{ p: 1.2, border: `1px dashed ${themeTokens.border}`, borderRadius: 2, textAlign: 'center' }}>
+                                <Box sx={{ p: 1.1, border: `1px dashed ${themeTokens.border}`, borderRadius: 2, textAlign: 'center' }}>
                                     <Typography variant="caption" sx={{ color: themeTokens.textMuted }}>
                                         Seleccioná una posición de destino para ver su disponibilidad y contenido actual.
                                     </Typography>
                                 </Box>
                             )}
+
+                            {/* Observación opcional */}
+                            <TextField
+                                size="small"
+                                label="Motivo / Observación (Opcional)"
+                                placeholder="Ej: Reposición de picking, consolidación de rack..."
+                                fullWidth
+                                value={moveObs}
+                                onChange={(e) => setMoveObs(e.target.value)}
+                                sx={{ mt: 1.5, ...fieldSx }}
+                            />
                         </Box>
                     </DialogContent>
 
@@ -2999,7 +3143,7 @@ export default function DashboardDepositoPage() {
                         }}
                     >
                         <Chip
-                            label={`A mover: ${totalKilosToMove.toFixed(1)} ${formatUnitLabel(moveEntry.batch?.item?.unidadPrincipal, 'kg')}${totalCajasToMove > 0 ? ` · ${totalCajasToMove} ${formatUnitLabel(moveEntry.batch?.item?.unidadSecundaria, 'bultos')}` : ''} (${selectedLinesToMove.length} lote/s)`}
+                            label={`A mover: ${moveSummaryLabel}`}
                             sx={{ bgcolor: themeTokens.moveSoft, color: themeTokens.move, fontWeight: 800, fontSize: '0.75rem' }}
                         />
                         <Box sx={{ display: 'flex', gap: 1.2 }}>
@@ -3021,12 +3165,12 @@ export default function DashboardDepositoPage() {
                                 startIcon={isMovingStock ? <CircularProgress size={16} color="inherit" /> : <SwapHorizIcon />}
                                 sx={{
                                     bgcolor: themeTokens.move,
-                                    color: '#fff',
+                                    color: '#000',
                                     fontWeight: 800,
                                     borderRadius: 2,
                                     px: 2.5,
                                     textTransform: 'none',
-                                    '&:hover': { bgcolor: themeTokens.moveHover },
+                                    '&:hover': { bgcolor: themeTokens.moveHover, color: '#fff' },
                                 }}
                             >
                                 {isMovingStock ? 'Moviendo...' : 'Confirmar Movimiento'}

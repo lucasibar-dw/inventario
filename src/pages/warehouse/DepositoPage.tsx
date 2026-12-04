@@ -282,8 +282,10 @@ export default function DepositoPage() {
     const handleToggleDepotStatus = async (s: typeof summaries[number]) => {
         if (!canEdit) return;
         if (s.depot.activo && s.kilos > 0) {
-            if (!window.confirm(`El depósito "${s.depot.nombre}" todavía tiene ${fmt(s.kilos)} kg de stock. ¿Desactivarlo igual?`)) return;
+            alert(`No se puede archivar el depósito "${s.depot.nombre}" porque todavía tiene ${fmt(s.kilos)} kg de stock. Trasladá o vaciá la mercadería primero.`);
+            return;
         }
+        if (s.depot.activo && !window.confirm(`¿Archivar el depósito "${s.depot.nombre}"?`)) return;
         try {
             if (s.depot.activo) await deleteDepot(s.depot.id).unwrap();
             else await restoreDepot(s.depot.id).unwrap();
@@ -650,7 +652,9 @@ export default function DepositoPage() {
                     itemCategories={itemCategories}
                     items={items}
                     existingCodes={existingCodes}
+                    depotPositions={selectedDepot?.positions || []}
                     canEdit={canEdit}
+                    onChanged={() => refetch()}
                     onClose={() => setDetailPosId(null)}
                 />
             )}
@@ -741,8 +745,12 @@ export default function DepositoPage() {
                                         variant={allActive ? 'danger' : 'primary'}
                                         onClick={async () => {
                                             if (!window.confirm(`¿${allActive ? 'Desactivar' : 'Activar'} todos los depósitos de "${p.name}"?`)) return;
-                                            await togglePlantStatus({ planta: p.name, activo: !allActive }).unwrap();
-                                            refetch();
+                                            try {
+                                                await togglePlantStatus({ planta: p.name, activo: !allActive }).unwrap();
+                                                refetch();
+                                            } catch (e: any) {
+                                                alert(e?.data?.message || 'No se pudo cambiar el estado de la planta');
+                                            }
                                         }}
                                     >
                                         {allActive ? 'Desactivar planta' : 'Activar planta'}

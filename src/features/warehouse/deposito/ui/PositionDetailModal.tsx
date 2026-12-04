@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { Modal, Btn, Input, SearchSelect } from '../../../../shared/ui';
 import { getItemSearchFields } from '../../../../shared/utils/search';
 import { useUpdatePositionMutation } from '../api/deposito.api';
+import { useBulkMoveStockMutation } from '../../stock/api/stock.api';
 import {
     type PositionView, ZONAS_EDITABLES, STATUS_INFO, volumeFromDims, fmt, zonaLabel,
 } from '../lib/depotMetrics';
@@ -12,7 +13,9 @@ interface Props {
     itemCategories: string[];
     items?: any[];
     existingCodes: Set<string>;
+    depotPositions?: any[];
     canEdit: boolean;
+    onChanged?: () => void;
     onClose: () => void;
 }
 
@@ -23,10 +26,24 @@ const toNum = (v: string): number | null => {
     return Number.isFinite(n) ? n : null;
 };
 
-export default function PositionDetailModal({ view, itemCategories, items = [], existingCodes, canEdit, onClose }: Props) {
+export default function PositionDetailModal({ view, itemCategories, items = [], existingCodes, depotPositions = [], canEdit, onChanged, onClose }: Props) {
     const { pos, meta, stats } = view;
     const [updatePosition, { isLoading }] = useUpdatePositionMutation();
+    const [bulkMoveStock, { isLoading: isMoving }] = useBulkMoveStockMutation();
     const [error, setError] = useState<string | null>(null);
+    const [showDeactivateFlow, setShowDeactivateFlow] = useState(false);
+    const [targetPosId, setTargetPosId] = useState('');
+
+    const targetPositionOptions = useMemo(() => {
+        return depotPositions
+            .filter((p: any) => p.activo !== false && p.id !== pos.id)
+            .sort((a: any, b: any) => String(a.codigo || '').localeCompare(String(b.codigo || '')))
+            .map((p: any) => ({
+                value: p.id,
+                label: `${p.codigo}${p.categoria ? ` · ${zonaLabel(p.categoria)}` : ''}`,
+                searchText: `${p.codigo} ${p.categoria || ''}`,
+            }));
+    }, [depotPositions, pos.id]);
 
     const [form, setForm] = useState({
         codigo: toStr(pos.codigo),
@@ -101,12 +118,56 @@ export default function PositionDetailModal({ view, itemCategories, items = [], 
     };
 
     const handleToggle = async () => {
-        if (pos.activo && stats.lineas.length > 0 &&
-            !window.confirm(`La posición ${pos.codigo} tiene ${stats.lineas.length} línea(s) de stock (${fmt(stats.kilos)} kg). Si la desactivás el stock sigue existiendo pero la posición no estará disponible para operar. ¿Continuar?`)) return;
+        setError(null);
+        if (pos.activo && stats.lineas.length > 0) {
+            setShowDeactivateFlow(true);
+            return;
+        }
+        if (pos.activo && !window.confirm(`¿Desactivar la posición ${pos.codigo}?`)) return;
         try {
             await updatePosition({ id: pos.id, data: { activo: !pos.activo } }).unwrap();
+            onChanged?.();
             onClose();
         } catch (e: any) { setError(e?.data?.message || 'No se pudo cambiar el estado.'); }
+    };
+
+    const handleMoveAndDeactivate = async () => {
+        setError(null);
+        if (!targetPosId) {
+            setError('Elegí una posición destino para mover la mercadería antes de desactivar.');
+            return;
+        }
+        const moveItems = stats.lineas
+            .map(l => l.raw)
+            .filter(r => r && (Number(r.qtyPrincipal || 0) > 0 || Number(r.qtySecundaria || 0) > 0))
+            .map(r => ({
+                depositoId: r.depositoId || pos.depositoId,
+                posicionIdOrigen: pos.id,
+                posicionIdDestino: targetPosId,
+                itemId: r.itemId,
+                lotId: r.lotId,
+                qtyPrincipal: Number(r.qtyPrincipal || 0),
+                qtySecundaria: r.qtySecundaria !== null && r.qtySecundaria !== undefined ? Number(r.qtySecundaria) : null,
+            }));
+
+        if (moveItems.length === 0) {
+            setError('No se encontraron líneas válidas para mover.');
+            return;
+        }
+
+        const today = new Date().toISOString().slice(0, 10);
+        try {
+            await bulkMoveStock({
+                items: moveItems,
+                fecha: today,
+                observaciones: `Reubicación automática al desactivar posición ${pos.codigo}`,
+            }).unwrap();
+            await updatePosition({ id: pos.id, data: { activo: false } }).unwrap();
+            onChanged?.();
+            onClose();
+        } catch (e: any) {
+            setError(e?.data?.message || 'No se pudo reubicar la mercadería y desactivar la posición.');
+        }
     };
 
     const st = STATUS_INFO[view.status];
@@ -227,19 +288,61 @@ export default function PositionDetailModal({ view, itemCategories, items = [], 
                     )}
                 </div>
 
+                {showDeactivateFlow && pos.activo && stats.lineas.length > 0 && (
+                    <div style={{
+                        background: 'rgba(239, 68, 68, 0.08)',
+                        border: '1px solid rgba(239, 68, 68, 0.4)',
+                        borderRadius: 10,
+                        padding: 14,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                    }}>
+                        <div style={{ fontWeight: 700, fontSize: 13, color: '#f87171' }}>
+                            ⚠ Esta posición todavía tiene mercadería adentro
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                            Contiene <b>{stats.lineas.length} línea(s)</b> ({fmt(stats.kilos)} kg). No se puede deshabilitar con mercadería porque el stock quedaría bloqueado. Elegí otra posición activa para reubicar todo el stock y deshabilitarla en un paso:
+                        </div>
+                        {targetPositionOptions.length === 0 ? (
+                            <div style={{ fontSize: 12, color: '#fbbf24' }}>
+                                No hay otra posición activa en este depósito. Creá o reactivá una posición primero, o trasladá la mercadería desde Movimientos.
+                            </div>
+                        ) : (
+                            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                                <div style={{ flex: '1 1 260px' }}>
+                                    <label style={labelStyle}>Posición destino</label>
+                                    <SearchSelect
+                                        value={targetPosId}
+                                        onChange={setTargetPosId}
+                                        options={targetPositionOptions}
+                                        placeholder="Buscar posición destino activa…"
+                                    />
+                                </div>
+                                <Btn variant="danger" onClick={handleMoveAndDeactivate} disabled={isMoving || isLoading || !targetPosId}>
+                                    {isMoving || isLoading ? 'Moviendo y desactivando…' : 'Mover mercadería y desactivar'}
+                                </Btn>
+                                <Btn variant="secondary" onClick={() => setShowDeactivateFlow(false)} disabled={isMoving || isLoading}>
+                                    Cancelar
+                                </Btn>
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {error && <div style={{ color: '#f87171', fontSize: 13 }}>{error}</div>}
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderTop: '1px solid var(--border-subtle, #1e2133)', paddingTop: 16, flexWrap: 'wrap' }}>
                     <div>
                         {canEdit && !view.isSystem && (
-                            <Btn variant={pos.activo ? 'danger' : 'secondary'} onClick={handleToggle} disabled={isLoading}>
+                            <Btn variant={pos.activo ? 'danger' : 'secondary'} onClick={handleToggle} disabled={isLoading || isMoving}>
                                 {pos.activo ? 'Desactivar posición' : 'Reactivar posición'}
                             </Btn>
                         )}
                     </div>
                     <div style={{ display: 'flex', gap: 12 }}>
-                        <Btn variant="secondary" onClick={onClose}>{canEdit ? 'Cancelar' : 'Cerrar'}</Btn>
-                        {canEdit && <Btn onClick={handleSave} disabled={isLoading}>{isLoading ? 'Guardando...' : 'Guardar cambios'}</Btn>}
+                        <Btn variant="secondary" onClick={onClose} disabled={isMoving}>{canEdit ? 'Cancelar' : 'Cerrar'}</Btn>
+                        {canEdit && <Btn onClick={handleSave} disabled={isLoading || isMoving}>{isLoading ? 'Guardando...' : 'Guardar cambios'}</Btn>}
                     </div>
                 </div>
             </div>

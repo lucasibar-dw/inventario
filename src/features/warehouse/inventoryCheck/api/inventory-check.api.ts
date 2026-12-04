@@ -16,7 +16,7 @@ export const inventoryCheckApi = api.injectEndpoints({
             query: (id) => `inventory-checks/${id}`,
             providesTags: (_result, _error, id) => [{ type: 'InventoryChecks', id }],
         }),
-        createInventoryCheck: builder.mutation<any, { depositoId: string; categoryId?: string }>({
+        createInventoryCheck: builder.mutation<any, { depositoId: string; categoryId?: string; forceClosePrevious?: boolean }>({
             query: (body) => ({ url: 'inventory-checks', method: 'POST', body }),
             invalidatesTags: ['InventoryChecks'],
         }),
