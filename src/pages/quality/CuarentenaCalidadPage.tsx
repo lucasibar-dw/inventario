@@ -266,11 +266,11 @@ export default function CuarentenaCalidadPage() {
                                     <Button
                                         fullWidth={isMobile}
                                         variant="contained"
-                                        color="success"
+                                        color={lot.qualityStatus === 'REJECTED' ? 'warning' : 'success'}
                                         startIcon={<VerifiedOutlinedIcon />}
                                         onClick={() => { setTarget(lot); setNotes(''); setMessage(null); }}
                                     >
-                                        Marcar testeado y liberar
+                                        {lot.qualityStatus === 'REJECTED' ? 'Revertir rechazo y liberar' : 'Marcar testeado y liberar'}
                                     </Button>
                                 )}
                             </Stack>

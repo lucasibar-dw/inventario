@@ -242,20 +242,61 @@ export default function ChequeoLocalizadoPage() {
 
     const handleSaveInspection = async () => {
         if (!targetLot) return;
+        const trimmedNotes = draftNotes.trim();
+        const isBlocking = draftStatus === 'RECHAZADO' || (draftStatus === 'OBSERVADO' && draftBlockStock);
+        const hasFailedCheck = draftChecks.some((c) => c.status === 'FALLO');
+
+        if (isBlocking && !trimmedNotes) {
+            setMessage({
+                type: 'error',
+                text: 'Debés ingresar un motivo en Observaciones para rechazar o retener en cuarentena esta partida.',
+            });
+            return;
+        }
+        if (targetLot.qualityStatus === 'REJECTED' && draftStatus === 'APROBADO' && !trimmedNotes) {
+            setMessage({
+                type: 'error',
+                text: 'Esta partida estaba RECHAZADA. Debés ingresar una justificación obligatoria en Observaciones para liberarla.',
+            });
+            return;
+        }
+        if (draftStatus === 'APROBADO' && hasFailedCheck) {
+            if (!trimmedNotes) {
+                setMessage({
+                    type: 'error',
+                    text: 'Hay pruebas individuales marcadas con FALLO. Ingresá una justificación en Observaciones para aprobar por excepción.',
+                });
+                return;
+            }
+            if (!window.confirm(`La partida ${targetLot.lotNumber} tiene pruebas con FALLO. ¿Confirmás aprobarla por excepción igual?`)) return;
+        }
+        if (isBlocking && targetLot.qualityStatus === 'RELEASED' && Number(targetLot.totalQtyPrincipal || 0) > 0) {
+            if (!window.confirm(`¿Confirmás bloquear la partida ${targetLot.lotNumber} (${Number(targetLot.totalQtyPrincipal).toLocaleString('es-AR')} ${targetLot.item?.unidadPrincipal || 'kg'} en stock)? No podrá consumirse ni despacharse hasta ser liberada.`)) {
+                return;
+            }
+        }
+
         try {
-            await inspectLot({
+            const res: any = await inspectLot({
                 id: targetLot.id,
                 inspectionStatus: draftStatus,
                 checks: draftChecks,
-                notes: draftNotes.trim() || null,
+                notes: trimmedNotes || null,
                 blockStock: draftStatus === 'OBSERVADO' ? draftBlockStock : undefined,
             }).unwrap();
 
             setTargetLot(null);
-            setMessage({
-                type: 'success',
-                text: `Partida ${targetLot.lotNumber} actualizada a "${INSPECTION_META[draftStatus].label}".`,
-            });
+            if (res?.priorOutflowsWarning?.count > 0) {
+                setMessage({
+                    type: 'error',
+                    text: `Partida ${targetLot.lotNumber} actualizada a "${INSPECTION_META[draftStatus].label}". ⚠ ATENCIÓN: ya salieron ${Number(res.priorOutflowsWarning.totalKg).toLocaleString('es-AR')} ${targetLot.item?.unidadPrincipal || 'kg'} en ${res.priorOutflowsWarning.count} movimiento(s) previos de este lote.`,
+                });
+            } else {
+                setMessage({
+                    type: 'success',
+                    text: `Partida ${targetLot.lotNumber} actualizada a "${INSPECTION_META[draftStatus].label}".`,
+                });
+            }
         } catch (error: any) {
             setMessage({
                 type: 'error',
@@ -265,6 +306,12 @@ export default function ChequeoLocalizadoPage() {
     };
 
     const handleQuickIgnore = async (lot: QualityLot, nextStatus: 'IGNORADO' | 'SIN_TESTEAR') => {
+        if (lot.qualityStatus === 'REJECTED' || lot.qualityStatus === 'QUARANTINE') {
+            const ok = window.confirm(
+                `La partida ${lot.lotNumber} está actualmente ${lot.qualityStatus === 'REJECTED' ? 'RECHAZADA' : 'en CUARENTENA'}. Cambiar su etiqueta de inspección a "${nextStatus === 'IGNORADO' ? 'Ignorado' : 'Sin testear'}" NO liberará el stock. ¿Continuar?`
+            );
+            if (!ok) return;
+        }
         try {
             await inspectLot({
                 id: lot.id,

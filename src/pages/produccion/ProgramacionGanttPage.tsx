@@ -356,6 +356,9 @@ export default function ProgramacionGanttPage() {
                 : block.estado === 'EN_CURSO'
                 ? 'COMPLETADO'
                 : 'PROGRAMADO';
+        if (block.estado === 'COMPLETADO' && !window.confirm(`El bloque #${block.numeroPedido} (${block.articuloCodigo}) ya está COMPLETADO. ¿Querés reabrirlo a PROGRAMADO?`)) {
+            return;
+        }
         try {
             await actualizarEstado({ id: block.id, estado: nuevoEstado }).unwrap();
         } catch (err: any) {
