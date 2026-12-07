@@ -289,6 +289,22 @@ export default function NuevaOrdenCompraModal({
             return;
         }
 
+        const invalidArrival = validLines.some(l => (l.fechaArribo || fechaArriboGlobal) < fechaEmision);
+        if (invalidArrival) {
+            setError('La fecha estimada de arribo no puede ser anterior a la fecha de emisión.');
+            return;
+        }
+
+        const finalNumero = numero.trim() || `OC-${Date.now()}`;
+        try {
+            const rawExisting = localStorage.getItem('erp_ordenes_compra');
+            const existingList = rawExisting ? JSON.parse(rawExisting) : [];
+            if (Array.isArray(existingList) && existingList.some((o: any) => String(o.numero || '').trim().toUpperCase() === finalNumero.toUpperCase())) {
+                setError(`Ya existe una orden de compra con el número "${finalNumero}".`);
+                return;
+            }
+        } catch { /* noop */ }
+
         const selectedPartner = suppliers.find((p: any) => p.id === supplierId);
         const nowIso = new Date().toISOString();
 

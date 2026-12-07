@@ -62,6 +62,10 @@ export default function RecepcionOrdenCompraModal({
     }, [remitosEntrada, orden.partnerId]);
 
     const handleAsociarRemito = () => {
+        if (orden.estado === 'CANCELADA') {
+            alert('No se pueden registrar recepciones en una orden de compra CANCELADA.');
+            return;
+        }
         const qty = Number(imputedKgRemito);
         if (!qty || qty <= 0) {
             alert('Ingrese una cantidad válida en kg');
@@ -71,6 +75,22 @@ export default function RecepcionOrdenCompraModal({
         if (!rem) {
             alert('Seleccione un remito de la lista');
             return;
+        }
+        if ((linea.remitosAsociados || []).some((ra: any) => ra.remitoId === rem.id)) {
+            alert(`El remito ${rem.numero || rem.id} ya fue vinculado anteriormente a esta línea.`);
+            return;
+        }
+        if ((linea.recepcionesManuales?.length || 0) > 0) {
+            const okManual = window.confirm(
+                `Esta línea ya tiene ${linea.recepcionesManuales.length} recepción(es) manual(es) declarada(s). Vincular un remito SUMARÁ a lo ya recibido. ¿Confirmás que no se trata de la misma entrega?`
+            );
+            if (!okManual) return;
+        }
+        if (qty > pendienteKg + 0.01) {
+            const okExcess = window.confirm(
+                `Estás imputando ${qty} kg pero el saldo pendiente de esta línea es ${pendienteKg.toFixed(2)} kg (excedente de ${(qty - pendienteKg).toFixed(2)} kg). ¿Confirmás la sobre-recepción?`
+            );
+            if (!okExcess) return;
         }
 
         asociarRemitoEntradaALinea(orden.id, linea.id, {
@@ -85,10 +105,20 @@ export default function RecepcionOrdenCompraModal({
     };
 
     const handleEntregaManual = () => {
+        if (orden.estado === 'CANCELADA') {
+            alert('No se pueden registrar recepciones en una orden de compra CANCELADA.');
+            return;
+        }
         const qty = Number(manualKg);
         if (!qty || qty <= 0) {
             alert('Ingrese una cantidad válida mayor a 0 kg');
             return;
+        }
+        if (qty > pendienteKg + 0.01) {
+            const okExcess = window.confirm(
+                `Estás declarando ${qty} kg pero el saldo pendiente de esta línea es ${pendienteKg.toFixed(2)} kg (excedente de ${(qty - pendienteKg).toFixed(2)} kg). ¿Confirmás la sobre-recepción?`
+            );
+            if (!okExcess) return;
         }
 
         declararEntregaManualALinea(orden.id, linea.id, qty, notasManual);

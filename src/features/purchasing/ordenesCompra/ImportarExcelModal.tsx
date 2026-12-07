@@ -39,7 +39,7 @@ export default function ImportarExcelModal({ open, onClose, onSuccess }: Importa
     const [isLoading, setIsLoading] = useState(false);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [parseResult, setParseResult] = useState<ParseExcelResult | null>(null);
-    const [importMode, setImportMode] = useState<'REPLACE' | 'MERGE'>('REPLACE');
+    const [importMode, setImportMode] = useState<'REPLACE' | 'MERGE'>('MERGE');
 
     const handleReset = () => {
         setSelectedFile(null);
@@ -101,6 +101,13 @@ export default function ImportarExcelModal({ open, onClose, onSuccess }: Importa
 
     const handleConfirmImport = () => {
         if (!parseResult || !parseResult.success || !parseResult.ordenes.length) return;
+
+        if (importMode === 'REPLACE') {
+            const ok = window.confirm(
+                '⚠ ATENCIÓN: El modo REEMPLAZAR borrará TODAS las órdenes de compra actuales, incluyendo entregas parciales/completas y remitos vinculados. ¿Estás seguro de continuar?'
+            );
+            if (!ok) return;
+        }
 
         importarOrdenesDesdeArray(parseResult.ordenes, importMode === 'REPLACE');
 

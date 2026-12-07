@@ -240,12 +240,27 @@ export default function ImportacionesRemitosPage() {
 
     const handleTogglePosicion = async (posicionId: string, currentlyExcluded: boolean) => {
         if (!selectedRemitoId) return;
+        let motivo: string | undefined;
+        if (!currentlyExcluded) {
+            const input = window.prompt(
+                'Indicá el motivo para excluir esta posición del seguimiento de importación (atención: si no queda stock visible en otras posiciones, el remito pasará a estado CONSUMIDO y dejará de verse en Vigentes):'
+            );
+            if (input === null) return;
+            if (!input.trim()) {
+                alert('Debés ingresar un motivo para excluir la posición.');
+                return;
+            }
+            motivo = input.trim();
+        } else {
+            if (!window.confirm('¿Volver a incluir esta posición en el seguimiento de importación?')) return;
+        }
         setTogglingPosId(posicionId);
         try {
             await toggleExclusion({
                 documentoId: selectedRemitoId,
                 posicionId,
                 excluir: !currentlyExcluded,
+                motivo,
             }).unwrap();
         } catch (err: any) {
             alert(err?.data?.message || 'No se pudo actualizar la posición.');

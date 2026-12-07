@@ -552,39 +552,53 @@ export const VentasDashboardPage: React.FC = () => {
 
                                             {/* Acciones */}
                                             <TableCell align="center">
-                                                <Stack direction="row" spacing={0.5} justifyContent="center">
-                                                    <Tooltip title="Avanzar Estadio (Tejido, Costura, etc.)">
-                                                        <IconButton
-                                                            size="small"
-                                                            onClick={() => {
-                                                                setSelectedPedido(p);
-                                                                setAvanceForm({ estadio: 'TEJIDO', cantidadPacks: 100, observaciones: '' });
-                                                                setModalAvanceOpen(true);
-                                                            }}
-                                                            sx={{ color: '#a78bfa', '&:hover': { bgcolor: 'rgba(167,139,250,0.1)' } }}
-                                                        >
-                                                            <ArrowForwardIcon fontSize="small" />
-                                                        </IconButton>
-                                                    </Tooltip>
+                                                {(() => {
+                                                    const isClosed = p.estado === 'DESPACHADO' || p.estado === 'CANCELADO' || p.estado === 'PENDIENTE_ESTRUCTURA';
+                                                    const saldoPend = Math.max(0, Number(p.packsPedidas) - Number(p.packsDespachadas));
+                                                    const armadasDisp = Math.max(0, Number(p.packsArmadas) - Number(p.packsDespachadas));
+                                                    const defaultRemitoQty = armadasDisp > 0 ? Math.min(saldoPend, armadasDisp) : saldoPend;
+                                                    return (
+                                                        <Stack direction="row" spacing={0.5} justifyContent="center">
+                                                            <Tooltip title={isClosed ? `No disponible en estado ${p.estado}` : 'Avanzar Estadio (Tejido, Costura, etc.)'}>
+                                                                <span>
+                                                                    <IconButton
+                                                                        size="small"
+                                                                        disabled={isClosed}
+                                                                        onClick={() => {
+                                                                            setSelectedPedido(p);
+                                                                            setAvanceForm({ estadio: 'TEJIDO', cantidadPacks: Math.min(100, saldoPend || 1), observaciones: '' });
+                                                                            setModalAvanceOpen(true);
+                                                                        }}
+                                                                        sx={{ color: '#a78bfa', '&:hover': { bgcolor: 'rgba(167,139,250,0.1)' } }}
+                                                                    >
+                                                                        <ArrowForwardIcon fontSize="small" />
+                                                                    </IconButton>
+                                                                </span>
+                                                            </Tooltip>
 
-                                                    <Tooltip title="Emitir Remito de Salida">
-                                                        <IconButton
-                                                            size="small"
-                                                            onClick={() => {
-                                                                setSelectedPedido(p);
-                                                                setRemitoForm({
-                                                                    numeroRemito: '',
-                                                                    cantidadPacks: Math.max(1, Number(p.packsArmadas) - Number(p.packsDespachadas)),
-                                                                    observaciones: '',
-                                                                });
-                                                                setModalRemitoOpen(true);
-                                                            }}
-                                                            sx={{ color: '#34d399', '&:hover': { bgcolor: 'rgba(52,211,153,0.1)' } }}
-                                                        >
-                                                            <ShippingIcon fontSize="small" />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                </Stack>
+                                                            <Tooltip title={isClosed || saldoPend <= 0 ? `Pedido sin saldo pendiente (${p.estado})` : 'Emitir Remito de Salida'}>
+                                                                <span>
+                                                                    <IconButton
+                                                                        size="small"
+                                                                        disabled={isClosed || saldoPend <= 0}
+                                                                        onClick={() => {
+                                                                            setSelectedPedido(p);
+                                                                            setRemitoForm({
+                                                                                numeroRemito: '',
+                                                                                cantidadPacks: defaultRemitoQty,
+                                                                                observaciones: '',
+                                                                            });
+                                                                            setModalRemitoOpen(true);
+                                                                        }}
+                                                                        sx={{ color: '#34d399', '&:hover': { bgcolor: 'rgba(52,211,153,0.1)' } }}
+                                                                    >
+                                                                        <ShippingIcon fontSize="small" />
+                                                                    </IconButton>
+                                                                </span>
+                                                            </Tooltip>
+                                                        </Stack>
+                                                    );
+                                                })()}
                                             </TableCell>
                                         </TableRow>
                                     );

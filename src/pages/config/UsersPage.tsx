@@ -177,6 +177,8 @@ export default function UsersPage() {
     };
 
     const handleUpdateRole = async (user: User, newRole: string) => {
+        if (newRole === user.role) return;
+        if (!window.confirm(`¿Cambiar el rol de "${user.username}" de ${user.role} a ${newRole}?`)) return;
         try {
             await updateUser({ id: user.id, data: { role: newRole } }).unwrap();
             notify('ok', `Rol de ${user.username} actualizado.`);
@@ -186,8 +188,9 @@ export default function UsersPage() {
     };
 
     const handleToggleActive = async (user: User) => {
+        const nextState = user.isActive === false;
+        if (!window.confirm(`¿${nextState ? 'Reactivar' : 'Desactivar'} al usuario "${user.username}"?${!nextState ? ' Su sesión activa quedará invalidada inmediatamente.' : ''}`)) return;
         try {
-            const nextState = user.isActive === false;
             await updateUser({ id: user.id, data: { isActive: nextState } }).unwrap();
             notify('ok', `Usuario ${user.username} ${nextState ? 'activado' : 'desactivado'}.`);
         } catch (e: any) {

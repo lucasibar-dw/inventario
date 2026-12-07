@@ -42,6 +42,16 @@ export default function ImportacionesProveedoresPage() {
 
     const handleToggleOrigen = async (id: string, currentOrigen: 'NACIONAL' | 'TEMPORAL') => {
         const nextOrigen = currentOrigen === 'TEMPORAL' ? 'NACIONAL' : 'TEMPORAL';
+        const prov = proveedores.find((p) => p.id === id);
+        if (currentOrigen === 'TEMPORAL') {
+            const remCount = prov?.remitosCount || 0;
+            const msg = remCount > 0
+                ? `⚠ "${prov?.name || 'Este proveedor'}" tiene ${remCount} remito(s) registrado(s). Al pasarlo a NACIONAL, todos sus remitos dejarán de mostrarse en el módulo de Importaciones. ¿Confirmás el cambio?`
+                : `¿Pasar a "${prov?.name || 'este proveedor'}" de TEMPORAL a NACIONAL?`;
+            if (!window.confirm(msg)) return;
+        } else {
+            if (!window.confirm(`¿Marcar a "${prov?.name || 'este proveedor'}" como proveedor de Importación TEMPORAL?`)) return;
+        }
         setBusyId(id);
         try {
             await updatePartner({ id, data: { origen: nextOrigen } }).unwrap();

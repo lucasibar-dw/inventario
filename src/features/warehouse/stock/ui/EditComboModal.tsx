@@ -63,7 +63,7 @@ export function EditComboModal({ combo, items, onClose, onSave }: any) {
                 </div>
                 <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
                     <Btn variant="secondary" onClick={onClose}>Cancelar</Btn>
-                    <Btn onClick={async () => { setSaving(true); await onSave(selectedIds); setSaving(false); }} disabled={saving}>Guardar</Btn>
+                    <Btn onClick={async () => { setSaving(true); await onSave(selectedIds); setSaving(false); }} disabled={saving || selectedIds.length === 0}>Guardar</Btn>
                 </div>
             </div>
         </Modal>

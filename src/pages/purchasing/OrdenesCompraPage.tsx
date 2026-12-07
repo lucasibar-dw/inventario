@@ -524,6 +524,21 @@ export default function OrdenesCompraPage() {
                                                 <IconButton
                                                     size="small"
                                                     onClick={() => {
+                                                        const tieneRecepciones =
+                                                            oc.estado === 'PARCIAL' ||
+                                                            oc.estado === 'COMPLETADA' ||
+                                                            (oc.lineas || []).some(
+                                                                (l: any) =>
+                                                                    Number(l.cantidadRecibidaKg || 0) > 0 ||
+                                                                    (l.remitosAsociados?.length || 0) > 0 ||
+                                                                    (l.recepcionesManuales?.length || 0) > 0,
+                                                            );
+                                                        if (tieneRecepciones) {
+                                                            alert(
+                                                                `No se puede eliminar la orden ${oc.numero} porque ya tiene recepciones o remitos vinculados (estado: ${oc.estado}).`
+                                                            );
+                                                            return;
+                                                        }
                                                         if (window.confirm(`¿Eliminar orden ${oc.numero}?`)) {
                                                             remove(oc.id);
                                                         }

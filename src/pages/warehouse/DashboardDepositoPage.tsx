@@ -329,6 +329,21 @@ export default function DashboardDepositoPage() {
     >({});
     const [feedbackToast, setFeedbackToast] = useState<{ msg: string; severity: 'success' | 'info' | 'error' } | null>(null);
 
+    // Edición inline de posición (movimiento rápido de pallet entero)
+    const [inlineEditPosEntryId, setInlineEditPosEntryId] = useState<string | null>(null);
+    const [inlineEditPosValue, setInlineEditPosValue] = useState<string>('');
+    const [inlineMovingEntryId, setInlineMovingEntryId] = useState<string | null>(null);
+    const [posNotFoundDialog, setPosNotFoundDialog] = useState<{ open: boolean; code: string }>({
+        open: false,
+        code: '',
+    });
+    const [crossDepotConfirm, setCrossDepotConfirm] = useState<{
+        open: boolean;
+        entry: any;
+        matches: { depot: any; position: any }[];
+        selectedDepotId: string;
+    } | null>(null);
+
     // Consulta de stock del depósito seleccionado
     const { data: rawStock = [], isLoading } = useGetStockQuery(
         { depotId: depotId || undefined },
@@ -930,6 +945,245 @@ export default function DashboardDepositoPage() {
         } catch (err: any) {
             setMoveError(err?.data?.message || err?.message || 'Error al realizar el movimiento');
         }
+    };
+
+    const startInlinePosEdit = (entry: any) => {
+        if (inlineMovingEntryId) return;
+        setInlineEditPosEntryId(entry.id);
+        setInlineEditPosValue(entry.posicion?.codigo || '');
+    };
+
+    const cancelInlinePosEdit = () => {
+        setInlineEditPosEntryId(null);
+        setInlineEditPosValue('');
+    };
+
+    const executeInlinePositionMove = async (
+        entry: any,
+        destDepotId: string,
+        destPosition: any,
+        destDepot?: any,
+    ) => {
+        if (!entry?.posicionId) {
+            setFeedbackToast({ msg: 'La línea de stock no tiene una posición de origen válida.', severity: 'error' });
+            return;
+        }
+        const qtyP = Number(entry.qtyPrincipal || 0);
+        const qtyS =
+            entry.qtySecundaria != null && Number(entry.qtySecundaria) > 0 ? Number(entry.qtySecundaria) : null;
+        if (qtyP <= 0 && (qtyS === null || qtyS <= 0)) {
+            setFeedbackToast({ msg: 'No hay cantidad disponible para mover.', severity: 'error' });
+            return;
+        }
+
+        const originDepotId = entry.depositoId || depotId;
+        const isCrossDepot = destDepotId !== originDepotId;
+        const originPosName = entry.posicion?.codigo || 'S/P';
+        const destPosName = destPosition.codigo;
+        const destDepotName = destDepot?.nombre || destDepot?.codigo || '';
+
+        setInlineMovingEntryId(entry.id);
+        try {
+            await bulkMoveStockMutation({
+                items: [
+                    {
+                        depositoId: destDepotId,
+                        posicionIdOrigen: entry.posicionId,
+                        posicionIdDestino: destPosition.id,
+                        itemId: entry.batch?.item?.id || entry.itemId,
+                        lotId: entry.lotId || entry.batch?.id,
+                        qtyPrincipal: qtyP,
+                        qtySecundaria: qtyS,
+                    },
+                ],
+                fecha: new Date().toISOString(),
+                observaciones: isCrossDepot
+                    ? `Movimiento interno de ${originPosName} a ${destPosName} (${destDepotName})`
+                    : `Movimiento interno de ${originPosName} a ${destPosName}`,
+            }).unwrap();
+
+            setFeedbackToast({
+                msg: isCrossDepot
+                    ? `Movimiento completado: ${originPosName} → ${destPosName} (${destDepotName})`
+                    : `Movimiento interno completado: ${originPosName} → ${destPosName}`,
+                severity: 'success',
+            });
+        } catch (err: any) {
+            setFeedbackToast({
+                msg: err?.data?.message || err?.message || 'Error al realizar el movimiento',
+                severity: 'error',
+            });
+        } finally {
+            setInlineMovingEntryId(null);
+        }
+    };
+
+    const handleInlinePosSubmit = (entry: any, rawValue: string) => {
+        const typed = rawValue.trim();
+        const currentCode = String(entry.posicion?.codigo || '').trim();
+
+        if (!typed || typed.toUpperCase() === currentCode.toUpperCase()) {
+            cancelInlinePosEdit();
+            return;
+        }
+
+        const normalizedTarget = typed.toUpperCase();
+        const originDepotId = entry.depositoId || depotId;
+        const originDepot = depots.find((d: any) => d.id === originDepotId);
+        const sameDepotMatch = (originDepot?.positions || []).find(
+            (p: any) => p.activo !== false && String(p.codigo || '').trim().toUpperCase() === normalizedTarget,
+        );
+
+        cancelInlinePosEdit();
+
+        if (sameDepotMatch) {
+            if (sameDepotMatch.id === entry.posicionId) return;
+            void executeInlinePositionMove(entry, originDepotId, sameDepotMatch, originDepot);
+            return;
+        }
+
+        const otherMatches: { depot: any; position: any }[] = [];
+        for (const d of depots) {
+            if (d.id === originDepotId) continue;
+            const found = (d.positions || []).find(
+                (p: any) => p.activo !== false && String(p.codigo || '').trim().toUpperCase() === normalizedTarget,
+            );
+            if (found) {
+                otherMatches.push({ depot: d, position: found });
+            }
+        }
+
+        if (otherMatches.length > 0) {
+            setCrossDepotConfirm({
+                open: true,
+                entry,
+                matches: otherMatches,
+                selectedDepotId: otherMatches[0].depot.id,
+            });
+            return;
+        }
+
+        setPosNotFoundDialog({ open: true, code: typed });
+    };
+
+    const handleConfirmCrossDepotMove = async () => {
+        if (!crossDepotConfirm) return;
+        const chosen =
+            crossDepotConfirm.matches.find((m) => m.depot.id === crossDepotConfirm.selectedDepotId) ||
+            crossDepotConfirm.matches[0];
+        if (!chosen) return;
+        const { entry } = crossDepotConfirm;
+        setCrossDepotConfirm(null);
+        await executeInlinePositionMove(entry, chosen.depot.id, chosen.position, chosen.depot);
+    };
+
+    const renderEditablePositionBadge = (entry: any, isPick: boolean, compact = false) => {
+        const isEditing = inlineEditPosEntryId === entry.id;
+        const isMoving = inlineMovingEntryId === entry.id;
+
+        if (isEditing) {
+            return (
+                <Box
+                    onClick={(e) => e.stopPropagation()}
+                    sx={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: compact ? 0.5 : 0.6,
+                        px: compact ? 0.9 : 1,
+                        py: compact ? 0.25 : 0.3,
+                        borderRadius: 1.5,
+                        bgcolor: themeTokens.bgPrimary,
+                        border: `1.5px solid ${themeTokens.accent}`,
+                        boxShadow: `0 0 0 2px ${themeTokens.accentSoft}`,
+                    }}
+                >
+                    <PlaceOutlinedIcon sx={{ fontSize: compact ? 14 : 15, color: themeTokens.accent }} />
+                    <input
+                        autoFocus
+                        value={inlineEditPosValue}
+                        onFocus={(e) => {
+                            const len = e.target.value.length;
+                            e.target.setSelectionRange(len, len);
+                        }}
+                        onChange={(e) => setInlineEditPosValue(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                handleInlinePosSubmit(entry, inlineEditPosValue);
+                            } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                cancelInlinePosEdit();
+                            }
+                        }}
+                        onBlur={() => cancelInlinePosEdit()}
+                        placeholder="Posición..."
+                        style={{
+                            background: 'transparent',
+                            border: 'none',
+                            outline: 'none',
+                            color: 'inherit',
+                            fontWeight: 800,
+                            fontSize: compact ? '0.78rem' : '0.8rem',
+                            fontFamily: 'inherit',
+                            width: `${Math.min(Math.max(inlineEditPosValue.length + 2, 7), 16)}ch`,
+                            padding: 0,
+                            margin: 0,
+                            caretColor: themeTokens.accent,
+                        }}
+                    />
+                </Box>
+            );
+        }
+
+        return (
+            <Tooltip title="Clic para escribir nueva posición y mover con Enter" arrow>
+                <Box
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        startInlinePosEdit(entry);
+                    }}
+                    sx={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: compact ? 0.5 : 0.6,
+                        px: compact ? 1 : 1.1,
+                        py: compact ? 0.35 : 0.4,
+                        borderRadius: 1.5,
+                        bgcolor: isPick ? themeTokens.pickingSoft : themeTokens.bgPrimary,
+                        border: `1px solid ${isPick ? themeTokens.pickingBorder : themeTokens.border}`,
+                        cursor: isMoving ? 'wait' : 'text',
+                        transition: 'border-color 0.15s ease, background-color 0.15s ease',
+                        '&:hover': {
+                            borderColor: themeTokens.accent,
+                            bgcolor: themeTokens.accentSoft,
+                        },
+                    }}
+                >
+                    {isMoving ? (
+                        <CircularProgress size={13} sx={{ color: themeTokens.accent }} />
+                    ) : (
+                        <PlaceOutlinedIcon
+                            sx={{
+                                fontSize: compact ? 14 : 15,
+                                color: isPick ? themeTokens.picking : themeTokens.textMuted,
+                            }}
+                        />
+                    )}
+                    <Typography
+                        variant="body2"
+                        sx={{
+                            fontWeight: 800,
+                            fontSize: compact ? '0.78rem' : '0.8rem',
+                            color: isPick ? themeTokens.picking : themeTokens.text,
+                        }}
+                    >
+                        {entry.posicion?.codigo || 'S/P'}
+                    </Typography>
+                </Box>
+            </Tooltip>
+        );
     };
 
     // Posiciones vacías del depósito actual (solo activas y operables para guardado)
@@ -1791,14 +2045,14 @@ export default function DashboardDepositoPage() {
                                                 </IconButton>
                                             </TableCell>
 
-                                            <TableCell
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    openEditMaterial(group.item);
-                                                }}
-                                            >
+                                            <TableCell>
                                                 <Tooltip title="Editar ficha técnica y equivalencias del material">
                                                     <Typography
+                                                        component="span"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            openEditMaterial(group.item);
+                                                        }}
                                                         sx={{
                                                             color: themeTokens.accent,
                                                             fontWeight: 800,
@@ -1806,6 +2060,7 @@ export default function DashboardDepositoPage() {
                                                             display: 'inline-flex',
                                                             alignItems: 'center',
                                                             gap: 0.4,
+                                                            cursor: 'pointer',
                                                             '&:hover': { textDecoration: 'underline' },
                                                         }}
                                                     >
@@ -1949,45 +2204,9 @@ export default function DashboardDepositoPage() {
                                                                             opacity: isDeleting ? 0.45 : 1,
                                                                         }}
                                                                     >
-                                                                        {/* Info Posición + Lote + Estado (solo informativo, sin duplicar Mover) */}
+                                                                        {/* Info Posición + Lote + Estado (posición editable inline) */}
                                                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, flexWrap: 'wrap' }}>
-                                                                            <Box
-                                                                                sx={{
-                                                                                    display: 'inline-flex',
-                                                                                    alignItems: 'center',
-                                                                                    gap: 0.6,
-                                                                                    px: 1.1,
-                                                                                    py: 0.4,
-                                                                                    borderRadius: 1.5,
-                                                                                    bgcolor: isPick
-                                                                                        ? themeTokens.pickingSoft
-                                                                                        : themeTokens.bgPrimary,
-                                                                                    border: `1px solid ${
-                                                                                        isPick ? themeTokens.pickingBorder : themeTokens.border
-                                                                                    }`,
-                                                                                }}
-                                                                            >
-                                                                                <PlaceOutlinedIcon
-                                                                                    sx={{
-                                                                                        fontSize: 15,
-                                                                                        color: isPick
-                                                                                            ? themeTokens.picking
-                                                                                            : themeTokens.textMuted,
-                                                                                    }}
-                                                                                />
-                                                                                <Typography
-                                                                                    variant="body2"
-                                                                                    sx={{
-                                                                                        fontWeight: 800,
-                                                                                        fontSize: '0.8rem',
-                                                                                        color: isPick
-                                                                                            ? themeTokens.picking
-                                                                                            : themeTokens.text,
-                                                                                    }}
-                                                                                >
-                                                                                    {entry.posicion?.codigo || 'S/P'}
-                                                                                </Typography>
-                                                                            </Box>
+                                                                            {renderEditablePositionBadge(entry, isPick, false)}
 
                                                                             {renderStatusBadge(entry, isFifoNext)}
 
@@ -2341,32 +2560,7 @@ export default function DashboardDepositoPage() {
                                         >
                                             <TableCell>
                                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8, flexWrap: 'wrap' }}>
-                                                    <Box
-                                                        sx={{
-                                                            display: 'inline-flex',
-                                                            alignItems: 'center',
-                                                            gap: 0.5,
-                                                            px: 1,
-                                                            py: 0.35,
-                                                            borderRadius: 1.5,
-                                                            bgcolor: isPick ? themeTokens.pickingSoft : themeTokens.bgPrimary,
-                                                            border: `1px solid ${isPick ? themeTokens.pickingBorder : themeTokens.border}`,
-                                                        }}
-                                                    >
-                                                        <PlaceOutlinedIcon
-                                                            sx={{ fontSize: 14, color: isPick ? themeTokens.picking : themeTokens.textMuted }}
-                                                        />
-                                                        <Typography
-                                                            variant="body2"
-                                                            sx={{
-                                                                fontWeight: 800,
-                                                                fontSize: '0.78rem',
-                                                                color: isPick ? themeTokens.picking : themeTokens.text,
-                                                            }}
-                                                        >
-                                                            {entry.posicion?.codigo || 'S/P'}
-                                                        </Typography>
-                                                    </Box>
+                                                    {renderEditablePositionBadge(entry, isPick, true)}
                                                     {renderStatusBadge(entry, isFifoNext)}
                                                 </Box>
                                             </TableCell>
@@ -3719,6 +3913,143 @@ export default function DashboardDepositoPage() {
                         }}
                     >
                         {isExportingExcel ? 'Descargando...' : 'Descargar Excel'}
+                    </Button>
+                </Box>
+            </Dialog>
+
+            {/* Cartel: Posición no existe */}
+            <Dialog
+                open={posNotFoundDialog.open}
+                onClose={() => setPosNotFoundDialog({ open: false, code: '' })}
+                maxWidth="xs"
+                fullWidth
+                PaperProps={{
+                    sx: {
+                        bgcolor: themeTokens.bgModal,
+                        color: themeTokens.text,
+                        border: `1px solid ${themeTokens.dangerBorder}`,
+                        borderRadius: 3,
+                        p: 2.5,
+                        boxShadow: '0 20px 60px rgba(0,0,0,0.85)',
+                    },
+                }}
+            >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, mb: 1.5 }}>
+                    <WarningAmberIcon sx={{ color: themeTokens.danger, fontSize: 26 }} />
+                    <Typography variant="h6" sx={{ fontWeight: 800, color: themeTokens.text, fontSize: '1.05rem' }}>
+                        Esta posición no existe
+                    </Typography>
+                </Box>
+                <Typography variant="body2" sx={{ color: themeTokens.textSecondary, mb: 2.5, fontSize: '0.86rem' }}>
+                    La posición <strong style={{ color: themeTokens.text }}>{posNotFoundDialog.code}</strong> no existe en este depósito ni en ningún otro depósito habilitado.
+                </Typography>
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <Button
+                        variant="contained"
+                        disableElevation
+                        autoFocus
+                        onClick={() => setPosNotFoundDialog({ open: false, code: '' })}
+                        sx={{
+                            bgcolor: themeTokens.accent,
+                            color: '#000',
+                            fontWeight: 800,
+                            borderRadius: 2,
+                            textTransform: 'none',
+                            '&:hover': { bgcolor: themeTokens.accentHover },
+                        }}
+                    >
+                        Aceptar
+                    </Button>
+                </Box>
+            </Dialog>
+
+            {/* Cartel: Confirmación de posición en otro depósito */}
+            <Dialog
+                open={!!crossDepotConfirm?.open}
+                onClose={() => setCrossDepotConfirm(null)}
+                maxWidth="xs"
+                fullWidth
+                PaperProps={{
+                    sx: {
+                        bgcolor: themeTokens.bgModal,
+                        color: themeTokens.text,
+                        border: `1px solid ${themeTokens.accentBorder}`,
+                        borderRadius: 3,
+                        p: 2.5,
+                        boxShadow: '0 20px 60px rgba(0,0,0,0.85)',
+                    },
+                }}
+            >
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.2, mb: 1.5 }}>
+                    <WarningAmberIcon sx={{ color: themeTokens.accent, fontSize: 26 }} />
+                    <Typography variant="h6" sx={{ fontWeight: 800, color: themeTokens.text, fontSize: '1.05rem' }}>
+                        Posición de otro depósito
+                    </Typography>
+                </Box>
+                <Typography variant="body2" sx={{ color: themeTokens.textSecondary, mb: 2, fontSize: '0.86rem' }}>
+                    Está eligiendo una posición de otro depósito
+                    {crossDepotConfirm && crossDepotConfirm.matches.length === 1 && (
+                        <>
+                            {' '}
+                            (
+                            <strong style={{ color: themeTokens.accent }}>
+                                {crossDepotConfirm.matches[0].depot.nombre}
+                            </strong>{' '}
+                            —{' '}
+                            <strong style={{ color: themeTokens.text }}>
+                                {crossDepotConfirm.matches[0].position.codigo}
+                            </strong>
+                            )
+                        </>
+                    )}
+                    . ¿Está bien?
+                </Typography>
+
+                {crossDepotConfirm && crossDepotConfirm.matches.length > 1 && (
+                    <TextField
+                        select
+                        label="Seleccioná el depósito de destino"
+                        fullWidth
+                        size="small"
+                        value={crossDepotConfirm.selectedDepotId}
+                        onChange={(e) =>
+                            setCrossDepotConfirm((prev) =>
+                                prev ? { ...prev, selectedDepotId: e.target.value } : null,
+                            )
+                        }
+                        sx={{ mb: 2.5, ...fieldSx }}
+                    >
+                        {crossDepotConfirm.matches.map((m) => (
+                            <MenuItem key={m.depot.id} value={m.depot.id}>
+                                {m.depot.nombre} — {m.position.codigo}
+                            </MenuItem>
+                        ))}
+                    </TextField>
+                )}
+
+                <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+                    <Button
+                        variant="text"
+                        onClick={() => setCrossDepotConfirm(null)}
+                        sx={{ color: themeTokens.textMuted, textTransform: 'none', fontWeight: 700 }}
+                    >
+                        Cancelar
+                    </Button>
+                    <Button
+                        variant="contained"
+                        disableElevation
+                        autoFocus
+                        onClick={handleConfirmCrossDepotMove}
+                        sx={{
+                            bgcolor: themeTokens.accent,
+                            color: '#000',
+                            fontWeight: 800,
+                            borderRadius: 2,
+                            textTransform: 'none',
+                            '&:hover': { bgcolor: themeTokens.accentHover },
+                        }}
+                    >
+                        Aceptar
                     </Button>
                 </Box>
             </Dialog>
