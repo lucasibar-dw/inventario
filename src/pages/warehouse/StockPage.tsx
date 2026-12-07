@@ -560,26 +560,6 @@ export default function StockPage() {
                                             </div>
                                             
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', textAlign: 'right' }}>
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        navigate(`/admin/movements?itemId=${group.item.id}`);
-                                                    }}
-                                                    style={{
-                                                        background: 'rgba(99, 102, 241, 0.12)',
-                                                        border: '1px solid rgba(99, 102, 241, 0.3)',
-                                                        color: '#a5b4fc',
-                                                        borderRadius: '6px',
-                                                        padding: '4px 8px',
-                                                        fontSize: '11px',
-                                                        fontWeight: 700,
-                                                        cursor: 'pointer',
-                                                    }}
-                                                    title="Ver todos los movimientos históricos (Kardex) de este material"
-                                                >
-                                                    📜 Historial
-                                                </button>
                                                 <div style={{ fontWeight: 800, color: '#6366f1', fontSize: '18px' }}>
                                                     {group.metrics.kilos.toLocaleString('es-AR', { minimumFractionDigits: 1 })}
                                                     <small style={{ fontSize: '10px', fontWeight: 400, marginLeft: '2px' }}>kg</small>
