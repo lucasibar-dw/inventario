@@ -60,6 +60,7 @@ const DashboardProduccionPage = lazy(() => import('../../pages/produccion/Dashbo
 const CargaProduccionDiaPage = lazy(() => import('../../pages/produccion/CargaProduccionDiaPage'));
 const CuarentenaCalidadPage = lazy(() => import('../../pages/quality/CuarentenaCalidadPage'));
 const ChequeoLocalizadoPage = lazy(() => import('../../pages/quality/ChequeoLocalizadoPage'));
+const ContenedoresAlgodonPage = lazy(() => import('../../pages/quality/ContenedoresAlgodonPage'));
 const OrdenesProduccionPage = lazy(() => import('../../pages/quality/OrdenesProduccionPage'));
 const StockPedidosArticulosPage = lazy(() => import('../../pages/produccion/StockPedidosArticulosPage'));
 const ProgramacionGanttPage = lazy(() => import('../../pages/produccion/ProgramacionGanttPage'));
@@ -273,6 +274,7 @@ export const router = createBrowserRouter([
             children: [
               { path: "calidad/cuarentena", element: <LazyRoute element={CuarentenaCalidadPage} /> },
               { path: "calidad/chequeo-localizado", element: <LazyRoute element={ChequeoLocalizadoPage} /> },
+              { path: "calidad/contenedores-algodon", element: <LazyRoute element={ContenedoresAlgodonPage} /> },
               { path: "calidad/articulos", element: <Navigate to="/desarrollo/articulos" replace /> },
               { path: "calidad/ordenes-produccion", element: <Navigate to="/produccion/planificacion" replace /> },
             ]

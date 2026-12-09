@@ -1214,7 +1214,7 @@ export default function DashboardDepositoPage() {
         return rawStock.map((entry: any) => ({
             entry,
             searchStr: normalizeText(
-                `${entry.batch?.item?.codigoInterno} ${entry.batch?.item?.descripcion} ${entry.batch?.lotNumber} ${entry.batch?.supplier?.name} ${entry.posicion?.codigo} ${entry.posicion?.categoria || ''} ${entry.batch?.item?.category?.nombre || entry.batch?.item?.categoria || ''} ${entry.batch?.observaciones || ''}`,
+                `${entry.batch?.item?.codigoInterno} ${entry.batch?.item?.descripcion} ${entry.batch?.lotNumber} ${entry.containerNumber || ''} ${entry.remitoNumero || ''} ${entry.batch?.supplier?.name} ${entry.posicion?.codigo} ${entry.posicion?.categoria || ''} ${entry.batch?.item?.category?.nombre || entry.batch?.item?.categoria || ''} ${entry.batch?.observaciones || ''}`,
             ),
         }));
     }, [rawStock]);
@@ -1256,6 +1256,8 @@ export default function DashboardDepositoPage() {
                     fifoNextLot: null as string | null,
                     fifoNextPosition: null as string | null,
                     isLowStock: false,
+                    containersMap: new Map<string, string>(),
+                    containers: [] as string[],
                 };
             }
 
@@ -1264,6 +1266,13 @@ export default function DashboardDepositoPage() {
             groups[itemId].metrics.kilos += qtyP;
             if (entry.qtySecundaria) groups[itemId].metrics.units += Number(entry.qtySecundaria);
             if (entry.posicion?.codigo) groups[itemId].uniquePositions.add(entry.posicion.codigo);
+            if (entry.containerNumber) {
+                const fKey = entry.remitoFecha || '9999-12-31';
+                const prev = groups[itemId].containersMap.get(entry.containerNumber);
+                if (!prev || fKey < prev) {
+                    groups[itemId].containersMap.set(entry.containerNumber, fKey);
+                }
+            }
             if (qtyP > 0 && isPickingPosition(entry)) {
                 groups[itemId].hasPicking = true;
                 groups[itemId].pickingCount += 1;
@@ -1272,21 +1281,32 @@ export default function DashboardDepositoPage() {
 
         // Calcular FIFO exacto (una sola posición de reserva, la más chica de la partida más antigua) y ordenar entradas
         const allGroups = Object.values(groups).map((g: any) => {
+            g.containers = Array.from(g.containersMap.entries() as Iterable<[string, string]>)
+                .sort((a, b) => (a[1] !== b[1] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])))
+                .map(([code]) => code);
+
+            const compareConsumptionPriority = (a: any, b: any) => {
+                const remA = a.remitoFecha || getBatchSortDate(a);
+                const remB = b.remitoFecha || getBatchSortDate(b);
+                if (remA !== remB) return remA.localeCompare(remB);
+
+                const ordA = a.batch?.consumptionOrder ?? Number.MAX_SAFE_INTEGER;
+                const ordB = b.batch?.consumptionOrder ?? Number.MAX_SAFE_INTEGER;
+                if (ordA !== ordB) return ordA - ordB;
+
+                const qtyA = Number(a.qtyPrincipal || 0);
+                const qtyB = Number(b.qtyPrincipal || 0);
+                if (qtyA !== qtyB) return qtyA - qtyB;
+
+                return String(a.posicion?.codigo || '').localeCompare(String(b.posicion?.codigo || ''), undefined, {
+                    numeric: true,
+                });
+            };
+
             const reserveEntries = g.entries.filter((e: any) => Number(e.qtyPrincipal || 0) > 0 && !isPickingPosition(e));
 
             if (reserveEntries.length > 0) {
-                // Ordenar candidatos de reserva: fecha de lote ASC, cantidad ASC (posición más chica primero), código de posición ASC
-                const sortedCandidates = [...reserveEntries].sort((a: any, b: any) => {
-                    const dateA = getBatchSortDate(a);
-                    const dateB = getBatchSortDate(b);
-                    if (dateA !== dateB) return dateA.localeCompare(dateB);
-                    const qtyA = Number(a.qtyPrincipal || 0);
-                    const qtyB = Number(b.qtyPrincipal || 0);
-                    if (qtyA !== qtyB) return qtyA - qtyB;
-                    return String(a.posicion?.codigo || '').localeCompare(String(b.posicion?.codigo || ''), undefined, {
-                        numeric: true,
-                    });
-                });
+                const sortedCandidates = [...reserveEntries].sort(compareConsumptionPriority);
 
                 const winner = sortedCandidates[0];
                 g.fifoNextEntryId = winner.id;
@@ -1295,7 +1315,7 @@ export default function DashboardDepositoPage() {
             }
 
             // Ordenar las entradas dentro del grupo:
-            // 1° PICKING (en consumo), 2° FIFO Próximo a salir, 3° resto por fecha ASC y cantidad ASC
+            // 1° PICKING (en consumo), 2° FIFO Próximo a salir, 3° resto por contenedor FIFO + orden de Calidad + cantidad ASC
             g.entries.sort((a: any, b: any) => {
                 const aPick = isPickingPosition(a) ? 0 : 1;
                 const bPick = isPickingPosition(b) ? 0 : 1;
@@ -1305,11 +1325,7 @@ export default function DashboardDepositoPage() {
                 const bFifo = b.id === g.fifoNextEntryId ? 0 : 1;
                 if (aFifo !== bFifo) return aFifo - bFifo;
 
-                const dateA = getBatchSortDate(a);
-                const dateB = getBatchSortDate(b);
-                if (dateA !== dateB) return dateA.localeCompare(dateB);
-
-                return Number(a.qtyPrincipal || 0) - Number(b.qtyPrincipal || 0);
+                return compareConsumptionPriority(a, b);
             });
 
             const minStock = Number(g.item?.stockMinimo || 0);
@@ -1920,6 +1936,22 @@ export default function DashboardDepositoPage() {
                                                     border: `1px solid ${themeTokens.border}`,
                                                 }}
                                             />
+                                            {group.containers?.length > 0 && (
+                                                <Tooltip title="Contenedor(es) en orden FIFO (últimos 5 caracteres del remito)">
+                                                    <Chip
+                                                        size="small"
+                                                        label={`Cont: ${group.containers.join(', ')}`}
+                                                        sx={{
+                                                            height: 20,
+                                                            fontSize: '0.64rem',
+                                                            fontWeight: 800,
+                                                            bgcolor: 'rgba(56, 189, 248, 0.14)',
+                                                            color: '#38bdf8',
+                                                            border: '1px solid rgba(56, 189, 248, 0.35)',
+                                                        }}
+                                                    />
+                                                </Tooltip>
+                                            )}
                                         </Box>
                                     </Box>
 
@@ -2219,6 +2251,38 @@ export default function DashboardDepositoPage() {
                                                                                     {entry.batch?.lotNumber || '—'}
                                                                                 </span>
                                                                             </Typography>
+
+                                                                            {entry.containerNumber && (
+                                                                                <Chip
+                                                                                    size="small"
+                                                                                    label={`Cont: ${entry.containerNumber}`}
+                                                                                    sx={{
+                                                                                        height: 20,
+                                                                                        fontSize: '0.66rem',
+                                                                                        fontWeight: 800,
+                                                                                        bgcolor: 'rgba(56, 189, 248, 0.14)',
+                                                                                        color: '#38bdf8',
+                                                                                        border: '1px solid rgba(56, 189, 248, 0.35)',
+                                                                                    }}
+                                                                                />
+                                                                            )}
+
+                                                                            {entry.batch?.consumptionOrder != null && (
+                                                                                <Tooltip title={`Orden de consumo definido por Calidad: ${entry.batch.consumptionOrder}°`}>
+                                                                                    <Chip
+                                                                                        size="small"
+                                                                                        label={`Orden #${entry.batch.consumptionOrder}`}
+                                                                                        sx={{
+                                                                                            height: 20,
+                                                                                            fontSize: '0.66rem',
+                                                                                            fontWeight: 800,
+                                                                                            bgcolor: 'rgba(16, 185, 129, 0.15)',
+                                                                                            color: '#34d399',
+                                                                                            border: '1px solid rgba(16, 185, 129, 0.4)',
+                                                                                        }}
+                                                                                    />
+                                                                                </Tooltip>
+                                                                            )}
 
                                                                             {entry.batch?.supplier?.name && (
                                                                                 <Typography variant="caption" sx={{ color: themeTokens.textMuted }}>
@@ -2566,18 +2630,50 @@ export default function DashboardDepositoPage() {
                                             </TableCell>
 
                                             <TableCell>
-                                                <Typography
-                                                    variant="body2"
-                                                    onClick={() => setEditLotEntry(entry)}
-                                                    sx={{
-                                                        cursor: 'pointer',
-                                                        fontWeight: 700,
-                                                        color: themeTokens.textAccent,
-                                                        '&:hover': { textDecoration: 'underline' },
-                                                    }}
-                                                >
-                                                    {entry.batch?.lotNumber || '—'} ✎
-                                                </Typography>
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.7, flexWrap: 'wrap' }}>
+                                                    {entry.batch?.consumptionOrder != null && (
+                                                        <Tooltip title={`Orden de consumo definido por Calidad: ${entry.batch.consumptionOrder}°`}>
+                                                            <Chip
+                                                                size="small"
+                                                                label={`#${entry.batch.consumptionOrder}`}
+                                                                sx={{
+                                                                    height: 19,
+                                                                    fontSize: '0.65rem',
+                                                                    fontWeight: 800,
+                                                                    bgcolor: 'rgba(16, 185, 129, 0.15)',
+                                                                    color: '#34d399',
+                                                                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                                                                }}
+                                                            />
+                                                        </Tooltip>
+                                                    )}
+                                                    <Typography
+                                                        variant="body2"
+                                                        onClick={() => setEditLotEntry(entry)}
+                                                        sx={{
+                                                            cursor: 'pointer',
+                                                            fontWeight: 700,
+                                                            color: themeTokens.textAccent,
+                                                            '&:hover': { textDecoration: 'underline' },
+                                                        }}
+                                                    >
+                                                        {entry.batch?.lotNumber || '—'} ✎
+                                                    </Typography>
+                                                    {entry.containerNumber && (
+                                                        <Chip
+                                                            size="small"
+                                                            label={`Cont: ${entry.containerNumber}`}
+                                                            sx={{
+                                                                height: 19,
+                                                                fontSize: '0.64rem',
+                                                                fontWeight: 800,
+                                                                bgcolor: 'rgba(56, 189, 248, 0.14)',
+                                                                color: '#38bdf8',
+                                                                border: '1px solid rgba(56, 189, 248, 0.35)',
+                                                            }}
+                                                        />
+                                                    )}
+                                                </Box>
                                             </TableCell>
 
                                             <TableCell align="right">

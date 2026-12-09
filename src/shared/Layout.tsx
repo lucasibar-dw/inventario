@@ -280,6 +280,7 @@ const navGroups: NavGroup[] = [
         items: [
             { to: '/calidad/cuarentena', label: 'Cuarentena y liberación', icon: <ScienceOutlined sx={ic} /> },
             { to: '/calidad/chequeo-localizado', label: 'Chequeos localizados', icon: <FactCheckOutlined sx={ic} /> },
+            { to: '/calidad/contenedores-algodon', label: 'Contenedores Algodón (FIFO)', icon: <LocalShippingOutlined sx={ic} /> },
         ]
     },
     {

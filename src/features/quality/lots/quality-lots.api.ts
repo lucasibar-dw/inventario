@@ -104,6 +104,49 @@ export interface QualityTestTemplate {
     activo: boolean;
 }
 
+export interface CottonContainerBatchPosition {
+    positionId: string;
+    positionCode: string;
+    positionCategory: string | null;
+    depotId: string;
+    depotName: string;
+    kilos: number;
+    units: number;
+}
+
+export interface CottonContainerBatch {
+    batchId: string;
+    lotNumber: string;
+    itemId: string;
+    itemCode: string;
+    itemDescription: string;
+    unidadPrincipal: string;
+    unidadSecundaria: string;
+    consumptionOrder: number | null;
+    qualityStatus: BatchQualityStatus;
+    inspectionStatus: BatchInspectionStatus;
+    observaciones: string | null;
+    totalKilos: number;
+    totalUnits: number;
+    positions: CottonContainerBatchPosition[];
+}
+
+export interface CottonContainer {
+    key: string;
+    documentoId: string;
+    containerNumber: string;
+    remitoNumero: string;
+    remitoFecha: string;
+    supplierId: string;
+    supplierName: string;
+    color: 'BLANCO' | 'NEGRO';
+    fifoRank: number;
+    totalKilos: number;
+    totalUnits: number;
+    batchesCount: number;
+    batches: CottonContainerBatch[];
+}
+
 export const qualityLotsApi = api.injectEndpoints({
     endpoints: (builder) => ({
         getQualityLots: builder.query<
@@ -220,6 +263,31 @@ export const qualityLotsApi = api.injectEndpoints({
             }),
             invalidatesTags: ['Stock'],
         }),
+        getCottonContainers: builder.query<
+            CottonContainer[],
+            { color?: 'ALL' | 'BLANCO' | 'NEGRO'; q?: string; depositoId?: string } | void
+        >({
+            query: (arg) => {
+                const params = new URLSearchParams();
+                if (arg?.color && arg.color !== 'ALL') params.set('color', arg.color);
+                if (arg?.q) params.set('q', arg.q);
+                if (arg?.depositoId) params.set('depositoId', arg.depositoId);
+                const qs = params.toString();
+                return qs ? `quality/lots/cotton-containers?${qs}` : 'quality/lots/cotton-containers';
+            },
+            providesTags: ['Stock'],
+        }),
+        updateBatchConsumptionOrder: builder.mutation<
+            { updated: number },
+            { items: Array<{ batchId: string; consumptionOrder: number | null }> }
+        >({
+            query: (body) => ({
+                url: 'quality/lots/consumption-order',
+                method: 'PATCH',
+                body,
+            }),
+            invalidatesTags: ['Stock'],
+        }),
     }),
 });
 
@@ -235,4 +303,6 @@ export const {
     useCreateQualityTemplateMutation,
     useUpdateQualityTemplateMutation,
     useDeleteQualityTemplateMutation,
+    useGetCottonContainersQuery,
+    useUpdateBatchConsumptionOrderMutation,
 } = qualityLotsApi;

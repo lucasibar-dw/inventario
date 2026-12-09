@@ -375,6 +375,8 @@ export default function StockPage() {
                 entry.batch?.item?.descripcion,
                 entry.batch?.item?.codigoInterno,
                 entry.batch?.lotNumber,
+                entry.containerNumber,
+                entry.remitoNumero,
                 entry.batch?.supplier?.name,
                 entry.batch?.item?.supplier?.name,
                 entry.posicion?.codigo,
@@ -397,12 +399,20 @@ export default function StockPage() {
                     supplier: entry.batch.supplier,
                     entries: [],
                     minLotNumber: entry.batch.lotNumber,
-                    metrics: { kilos: 0, units: 0 }
+                    metrics: { kilos: 0, units: 0 },
+                    containersMap: new Map<string, string>(),
                 };
             }
             groups[itemId].entries.push(entry);
             groups[itemId].metrics.kilos += Number(entry.qtyPrincipal || 0);
             if (entry.qtySecundaria) groups[itemId].metrics.units += Number(entry.qtySecundaria);
+            if (entry.containerNumber) {
+                const fechaKey = entry.remitoFecha || '9999-12-31';
+                const prevFecha = groups[itemId].containersMap.get(entry.containerNumber);
+                if (!prevFecha || fechaKey < prevFecha) {
+                    groups[itemId].containersMap.set(entry.containerNumber, fechaKey);
+                }
+            }
             
             // FIFO Logic: smallest lot number is oldest
             if (entry.batch.lotNumber < groups[itemId].minLotNumber) {
@@ -410,8 +420,26 @@ export default function StockPage() {
             }
         });
 
+        const sortedGroups = Object.values(groups).map((g: any) => {
+            const containers = Array.from(g.containersMap.entries() as Iterable<[string, string]>)
+                .sort((a, b) => (a[1] !== b[1] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])))
+                .map(([code]) => code);
+
+            g.entries.sort((a: any, b: any) => {
+                const dateA = a.remitoFecha || '9999-12-31';
+                const dateB = b.remitoFecha || '9999-12-31';
+                if (dateA !== dateB) return dateA.localeCompare(dateB);
+                const ordA = a.batch?.consumptionOrder ?? Number.MAX_SAFE_INTEGER;
+                const ordB = b.batch?.consumptionOrder ?? Number.MAX_SAFE_INTEGER;
+                if (ordA !== ordB) return ordA - ordB;
+                return String(a.batch?.lotNumber || '').localeCompare(String(b.batch?.lotNumber || ''), undefined, { numeric: true });
+            });
+
+            return { ...g, containers };
+        });
+
         return {
-            groupedData: Object.values(groups).sort((a: any, b: any) => a.item.descripcion.localeCompare(b.item.descripcion)),
+            groupedData: sortedGroups.sort((a: any, b: any) => a.item.descripcion.localeCompare(b.item.descripcion)),
             generalMetrics: { ...general, positionsCount: general.positions.size }
         };
     }, [rawStock, searchTerm]);
@@ -553,8 +581,24 @@ export default function StockPage() {
                                                     >
                                                         {titleText.charAt(0).toUpperCase() + titleText.slice(1)}
                                                     </div>
-                                                    <div style={{ fontSize: '12px', color: 'var(--text-muted, #9ca3af)', marginTop: '4px' }}>
-                                                        {subTitleText.charAt(0).toUpperCase() + subTitleText.slice(1)}
+                                                    <div style={{ fontSize: '12px', color: 'var(--text-muted, #9ca3af)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                                        <span>{subTitleText.charAt(0).toUpperCase() + subTitleText.slice(1)}</span>
+                                                        {group.containers?.length > 0 && (
+                                                            <span
+                                                                style={{
+                                                                    background: 'rgba(56, 189, 248, 0.14)',
+                                                                    border: '1px solid rgba(56, 189, 248, 0.35)',
+                                                                    color: '#38bdf8',
+                                                                    borderRadius: '6px',
+                                                                    padding: '1px 6px',
+                                                                    fontSize: '10px',
+                                                                    fontWeight: 700,
+                                                                }}
+                                                                title="Contenedor(es) en orden FIFO (últimos 5 caracteres del remito)"
+                                                            >
+                                                                Cont: {group.containers.join(', ')}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </div>
                                             </div>
@@ -604,11 +648,43 @@ export default function StockPage() {
                                                                         {entry.posicion?.codigo || 'S/P'}
                                                                     </td>
                                                                     <td onClick={(e) => e.stopPropagation()}>
-                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                                                                            {entry.batch?.consumptionOrder != null && (
+                                                                                <span
+                                                                                    style={{
+                                                                                        background: 'rgba(16, 185, 129, 0.16)',
+                                                                                        border: '1px solid rgba(16, 185, 129, 0.4)',
+                                                                                        color: '#34d399',
+                                                                                        borderRadius: '4px',
+                                                                                        padding: '0 4px',
+                                                                                        fontSize: '10px',
+                                                                                        fontWeight: 800,
+                                                                                    }}
+                                                                                    title={`Orden de consumo definido por Calidad: ${entry.batch.consumptionOrder}°`}
+                                                                                >
+                                                                                    #{entry.batch.consumptionOrder}
+                                                                                </span>
+                                                                            )}
                                                                             {canAdjust ? (
                                                                                 <EditableCell value={entry.batch?.lotNumber || ''} onSave={(val: any) => handleReassignBatch(entry, val)} style={isOldest ? { color: '#fbbf24', fontWeight: 700 } : undefined} />
                                                                             ) : (
                                                                                 <span style={isOldest ? { color: '#fbbf24', fontWeight: 700 } : undefined}>{entry.batch?.lotNumber || ''}</span>
+                                                                            )}
+                                                                            {entry.containerNumber && (
+                                                                                <span
+                                                                                    style={{
+                                                                                        background: 'rgba(56, 189, 248, 0.14)',
+                                                                                        border: '1px solid rgba(56, 189, 248, 0.35)',
+                                                                                        color: '#38bdf8',
+                                                                                        borderRadius: '4px',
+                                                                                        padding: '1px 5px',
+                                                                                        fontSize: '10px',
+                                                                                        fontWeight: 700,
+                                                                                    }}
+                                                                                    title={`Contenedor ${entry.containerNumber}${entry.remitoFecha ? ` (${entry.remitoFecha})` : ''}`}
+                                                                                >
+                                                                                    {entry.containerNumber}
+                                                                                </span>
                                                                             )}
                                                                             {entry.batch?.observaciones && (
                                                                                 <span 
@@ -938,8 +1014,40 @@ export default function StockPage() {
                                                     {entry.posicion?.codigo || 'S/P'}
                                                 </td>
                                                 <td onClick={(e) => e.stopPropagation()}>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                                                        {entry.batch?.consumptionOrder != null && (
+                                                            <span
+                                                                style={{
+                                                                    background: 'rgba(16, 185, 129, 0.16)',
+                                                                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                                                                    color: '#34d399',
+                                                                    borderRadius: '4px',
+                                                                    padding: '0 4px',
+                                                                    fontSize: '10px',
+                                                                    fontWeight: 800,
+                                                                }}
+                                                                title={`Orden de consumo definido por Calidad: ${entry.batch.consumptionOrder}°`}
+                                                            >
+                                                                #{entry.batch.consumptionOrder}
+                                                            </span>
+                                                        )}
                                                         <EditableCell value={entry.batch?.lotNumber || ''} onSave={(val: any) => handleReassignBatch(entry, val)} style={isOldest ? { color: '#fbbf24', fontWeight: 700 } : undefined} />
+                                                        {entry.containerNumber && (
+                                                            <span
+                                                                style={{
+                                                                    background: 'rgba(56, 189, 248, 0.14)',
+                                                                    border: '1px solid rgba(56, 189, 248, 0.35)',
+                                                                    color: '#38bdf8',
+                                                                    borderRadius: '4px',
+                                                                    padding: '1px 5px',
+                                                                    fontSize: '10px',
+                                                                    fontWeight: 700,
+                                                                }}
+                                                                title={`Contenedor ${entry.containerNumber}${entry.remitoFecha ? ` (${entry.remitoFecha})` : ''}`}
+                                                            >
+                                                                {entry.containerNumber}
+                                                            </span>
+                                                        )}
                                                         {entry.batch?.observaciones && (
                                                             <span 
                                                                 onClick={() => {
