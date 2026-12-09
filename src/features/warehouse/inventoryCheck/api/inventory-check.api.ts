@@ -1,9 +1,50 @@
 import { api } from '../../../../shared/api';
 
+export interface InventoryCheckDiscrepancy {
+    actionType: 'SOBRA' | 'FALTA' | 'MOVIDO' | 'VACIA' | 'A_CHEQUEAR';
+    stockIndex?: number;
+    itemId?: string | null;
+    itemName?: string | null;
+    itemCodigo?: string | null;
+    lotId?: string | null;
+    lotNumber?: string | null;
+    supplierId?: string | null;
+    supplierName?: string | null;
+    systemQtyPrincipal?: number;
+    systemQtySecundaria?: number | null;
+    unidadPrincipal?: string;
+    unidadSecundaria?: string | null;
+    deltaPrincipal?: number | null;
+    deltaSecundaria?: number | null;
+    targetPositionId?: string | null;
+    targetPositionCodigo?: string | null;
+    applied?: boolean;
+    appliedAt?: string | null;
+    appliedByUserId?: string | null;
+    appliedSummary?: string | null;
+}
+
+export interface ApplyCheckActionPayload {
+    itemId: string;
+    resolution: 'AJUSTE_SUMA' | 'AJUSTE_RESTA' | 'TRASLADO' | 'BAJA_TOTAL';
+    stockItemId: string;
+    lotId: string;
+    qtyPrincipal: number;
+    qtySecundaria?: number | null;
+    targetPositionId?: string | null;
+    nota?: string | null;
+}
+
 export const inventoryCheckApi = api.injectEndpoints({
     endpoints: (builder) => ({
         getInventoryChecks: builder.query<any[], {
-            depositoId?: string; categoryId?: string; status?: string; desde?: string; hasta?: string;
+            depositoId?: string;
+            categoryId?: string;
+            supplierId?: string;
+            itemId?: string;
+            status?: string;
+            desde?: string;
+            hasta?: string;
         }>({
             query: (f = {}) => {
                 const p = new URLSearchParams();
@@ -16,14 +57,25 @@ export const inventoryCheckApi = api.injectEndpoints({
             query: (id) => `inventory-checks/${id}`,
             providesTags: (_result, _error, id) => [{ type: 'InventoryChecks', id }],
         }),
-        createInventoryCheck: builder.mutation<any, { depositoId: string; categoryId?: string; forceClosePrevious?: boolean }>({
+        createInventoryCheck: builder.mutation<any, {
+            depositoId: string;
+            categoryId?: string;
+            supplierId?: string;
+            itemId?: string;
+            forceClosePrevious?: boolean;
+        }>({
             query: (body) => ({ url: 'inventory-checks', method: 'POST', body }),
             invalidatesTags: ['InventoryChecks'],
         }),
         updateCheckItem: builder.mutation<any, {
-            checkId: string; itemId: string;
-            tag: string; observacion?: string | null; notaLibre?: string | null;
-            realQtyPrincipal?: number | null; realQtySecundaria?: number | null;
+            checkId: string;
+            itemId: string;
+            tag: string;
+            observacion?: string | null;
+            notaLibre?: string | null;
+            realQtyPrincipal?: number | null;
+            realQtySecundaria?: number | null;
+            discrepancyData?: InventoryCheckDiscrepancy | null;
         }>({
             query: ({ checkId, itemId, ...body }) => ({
                 url: `inventory-checks/${checkId}/items/${itemId}`,
@@ -35,6 +87,24 @@ export const inventoryCheckApi = api.injectEndpoints({
         completeCheck: builder.mutation<any, string>({
             query: (id) => ({ url: `inventory-checks/${id}/complete`, method: 'PATCH' }),
             invalidatesTags: (_result, _error, id) => [{ type: 'InventoryChecks', id }, 'InventoryChecks'],
+        }),
+        applyCheckChanges: builder.mutation<{
+            appliedCount: number;
+            skippedCount: number;
+            errorCount: number;
+            results: { itemId: string; posicionCodigo?: string; status: 'APPLIED' | 'SKIPPED' | 'ERROR'; message: string }[];
+        }, { checkId: string; actions: ApplyCheckActionPayload[] }>({
+            query: ({ checkId, actions }) => ({
+                url: `inventory-checks/${checkId}/apply-changes`,
+                method: 'POST',
+                body: { actions },
+            }),
+            invalidatesTags: (_result, _error, { checkId }) => [
+                { type: 'InventoryChecks', id: checkId },
+                'InventoryChecks',
+                'Stock',
+                'Dashboard',
+            ],
         }),
         getCheckReport: builder.query<any, string>({
             query: (id) => `inventory-checks/${id}/report`,
@@ -53,6 +123,7 @@ export const {
     useCreateInventoryCheckMutation,
     useUpdateCheckItemMutation,
     useCompleteCheckMutation,
+    useApplyCheckChangesMutation,
     useGetCheckReportQuery,
     useGetInventoryCheckAnalyticsQuery,
 } = inventoryCheckApi;

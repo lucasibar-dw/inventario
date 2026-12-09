@@ -35,7 +35,6 @@ import {
     BarChartOutlined,
     FactCheckOutlined,
     ChecklistRtlOutlined,
-    RuleOutlined,
     SummarizeOutlined,
     SettingsOutlined,
     SellOutlined,
@@ -188,7 +187,6 @@ const navGroups: NavGroup[] = [
                 items: [
                     { to: '/deposito/informes', label: 'Informe de inventariado', icon: <TrendingUpOutlined sx={ic} /> },
                     { to: '/chequeo-inventario', label: 'Chequeo de inventario', icon: <ChecklistRtlOutlined sx={ic} /> },
-                    { to: '/chequeo-categoria', label: 'Chequeo por catálogo', icon: <RuleOutlined sx={ic} /> },
                     { to: '/reporte-chequeo', label: 'Reporte de chequeo', icon: <SummarizeOutlined sx={ic} /> },
                 ]
             },

@@ -27,7 +27,6 @@ const DashboardGeneralDepositoPage = lazy(() => import('../../pages/warehouse/Da
 const DashboardDepositoPage = lazy(() => import('../../pages/warehouse/DashboardDepositoPage'));
 const PickingHiladoPage = lazy(() => import('../../pages/warehouse/PickingHiladoPage'));
 const ChequeoInventarioPage = lazy(() => import('../../pages/warehouse/ChequeoInventarioPage'));
-const ChequeoCategoriaPage = lazy(() => import('../../pages/warehouse/ChequeoCategoriaPage'));
 const ReporteChequeoPage = lazy(() => import('../../pages/warehouse/ReporteChequeoPage'));
 const InformesInventariadoPage = lazy(() => import('../../pages/warehouse/InformesInventariadoPage'));
 const MaterialesEstancadosPage = lazy(() => import('../../pages/warehouse/MaterialesEstancadosPage'));
@@ -210,7 +209,7 @@ export const router = createBrowserRouter([
               { path: "deposito/completitud-materiales", element: <LazyRoute element={MaterialesCompletitudPage} /> },
               { path: "deposito/informes", element: <LazyRoute element={InformesInventariadoPage} /> },
               { path: "chequeo-inventario", element: <LazyRoute element={ChequeoInventarioPage} /> },
-              { path: "chequeo-categoria", element: <LazyRoute element={ChequeoCategoriaPage} /> },
+              { path: "chequeo-categoria", element: <Navigate to="/chequeo-inventario" replace /> },
               { path: "reporte-chequeo", element: <LazyRoute element={ReporteChequeoPage} /> },
               { path: "admin/movements", element: <LazyRoute element={AdminMovementsPage} /> },
             ]
