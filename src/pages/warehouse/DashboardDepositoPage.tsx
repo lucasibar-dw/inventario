@@ -143,15 +143,57 @@ const getLocalDateString = () => {
 const isPickingPosition = (entry: any): boolean =>
     String(entry?.posicion?.categoria || '').trim().toUpperCase() === 'PICKING';
 
-const NON_STORAGE_CATEGORIES = new Set(['INPUT', 'ENTRADA', 'PASILLO', 'CUARENTENA', 'DEVOLUCION_LINEA']);
+const NON_STORAGE_CATEGORIES = new Set([
+    'INPUT',
+    'ENTRADA',
+    'PASILLO',
+    'CUARENTENA',
+    'DEVOLUCION_LINEA',
+    'ANULADA',
+    'ANULADO',
+    'DESHABILITADA',
+    'DESHABILITADO',
+    'INHABILITADA',
+    'INHABILITADO',
+    'INACTIVA',
+    'INACTIVO',
+    'BLOQUEADA',
+    'BLOQUEADO',
+    'SIN_USO',
+    'BAJA',
+]);
+
+const DISABLED_POSITION_PATTERN =
+    /(ANULAD[AO]S?|DESHABILITAD[AO]S?|INHABILITAD[AO]S?|INACTIV[AO]S?|BLOQUEAD[AO]S?|NO\s*USAR|SIN\s*USO|DESUSO|FUERA\s*DE\s*SERVICIO)/i;
 
 const isUsableEmptyPosition = (p: any): boolean => {
     if (!p || p.activo !== true) return false;
-    if (p.meta?.system) return false;
+    if (
+        p.meta?.system ||
+        p.meta?.disabled ||
+        p.meta?.anulada ||
+        p.meta?.deshabilitada ||
+        p.meta?.bloqueada
+    ) {
+        return false;
+    }
     const code = String(p.codigo || '').trim();
     if (!code || code === '--' || code.toUpperCase() === 'ENTRADA') return false;
     const cat = String(p.categoria || '').trim().toUpperCase();
     if (NON_STORAGE_CATEGORIES.has(cat)) return false;
+
+    const textToInspect = [
+        code,
+        cat,
+        p.categoriaPrincipal,
+        p.categoriaSecundaria,
+        p.meta?.notas,
+        p.meta?.description,
+    ]
+        .filter(Boolean)
+        .join(' ');
+    if (DISABLED_POSITION_PATTERN.test(textToInspect)) return false;
+
     return true;
 };
 
