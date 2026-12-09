@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect } from 'react';
 import {
-    CottonContainer,
-    CottonContainerBatch,
+    type CottonContainer,
+    type CottonContainerBatch,
     useGetCottonContainersQuery,
     useUpdateBatchConsumptionOrderMutation,
 } from '../../features/quality/lots/quality-lots.api';
