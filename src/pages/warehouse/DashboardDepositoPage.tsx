@@ -397,11 +397,11 @@ export default function DashboardDepositoPage() {
 
     const getConversionRatio = (entry: any) => {
         if (!entry) return null;
-        const itemKpc = entry.batch?.item?.kilosPorCaja;
-        if (itemKpc != null && Number(itemKpc) > 0) return Number(itemKpc);
         const sec = Number(entry.qtySecundaria);
         const princ = Number(entry.qtyPrincipal);
         if (sec > 0 && princ > 0) return princ / sec;
+        const itemKpc = entry.batch?.item?.kilosPorCaja;
+        if (itemKpc != null && Number(itemKpc) > 0) return Number(itemKpc);
         return null;
     };
 
@@ -789,48 +789,6 @@ export default function DashboardDepositoPage() {
         if (!moveDestPos) return null;
         return destPositions.find((p: any) => p.id === moveDestPos) || null;
     }, [destPositions, moveDestPos]);
-
-    const pickingPositionsSuggested = useMemo(() => {
-        if (!moveEntry || !destPositions.length || isPickingPosition(moveEntry)) return [];
-        const itemId = moveEntry.batch?.item?.id || moveEntry.itemId;
-        const candidates = destPositions.filter((p: any) => p.isPicking && isUsableEmptyPosition(p));
-        // Priorizar picking que ya tiene el mismo material, luego picking vacías, ordenado por código
-        return candidates
-            .filter(
-                (p: any) =>
-                    !p.isOccupied ||
-                    p.currentStock?.some((s: any) => (s.batch?.item?.id || s.itemId) === itemId),
-            )
-            .sort((a: any, b: any) => {
-                const aSame = a.currentStock?.some((s: any) => (s.batch?.item?.id || s.itemId) === itemId) ? 0 : 1;
-                const bSame = b.currentStock?.some((s: any) => (s.batch?.item?.id || s.itemId) === itemId) ? 0 : 1;
-                if (aSame !== bSame) return aSame - bSame;
-                return String(a.codigo || '').localeCompare(String(b.codigo || ''), 'es', { numeric: true });
-            })
-            .slice(0, 4);
-    }, [moveEntry, destPositions]);
-
-    const sameItemPositions = useMemo(() => {
-        if (!moveEntry || !destPositions.length) return [];
-        const itemId = moveEntry.batch?.item?.id || moveEntry.itemId;
-        return destPositions
-            .filter(
-                (p: any) =>
-                    p.id !== moveEntry.posicionId &&
-                    !p.isPicking &&
-                    p.currentStock?.some((s: any) => (s.batch?.item?.id || s.itemId) === itemId),
-            )
-            .sort((a: any, b: any) => String(a.codigo || '').localeCompare(String(b.codigo || ''), 'es', { numeric: true }))
-            .slice(0, 4);
-    }, [moveEntry, destPositions]);
-
-    const emptyPositionsSuggested = useMemo(() => {
-        if (!destPositions.length) return [];
-        return destPositions
-            .filter((p: any) => !p.isOccupied && !p.isPicking && isUsableEmptyPosition(p))
-            .sort((a: any, b: any) => String(a.codigo || '').localeCompare(String(b.codigo || ''), 'es', { numeric: true }))
-            .slice(0, 4);
-    }, [destPositions]);
 
     const originStockItems = useMemo(() => {
         if (!moveEntry) return [];
@@ -3178,92 +3136,6 @@ export default function DashboardDepositoPage() {
                                 )}
                             </Box>
 
-                            {(pickingPositionsSuggested.length > 0 || sameItemPositions.length > 0 || emptyPositionsSuggested.length > 0) && (
-                                <Box sx={{ mb: 1.4, display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                                    {pickingPositionsSuggested.length > 0 && (
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.7, flexWrap: 'wrap' }}>
-                                            <Typography variant="caption" sx={{ color: themeTokens.picking, fontSize: '0.7rem', fontWeight: 800 }}>
-                                                Bajar a Picking:
-                                            </Typography>
-                                            {pickingPositionsSuggested.map((p: any) => (
-                                                <Chip
-                                                    key={p.id}
-                                                    size="small"
-                                                    label={`${p.codigo} · PICKING`}
-                                                    onClick={() => {
-                                                        setMoveError('');
-                                                        setMoveDestPos(p.id);
-                                                    }}
-                                                    sx={{
-                                                        height: 22,
-                                                        fontSize: '0.71rem',
-                                                        fontWeight: 800,
-                                                        bgcolor: moveDestPos === p.id ? themeTokens.picking : themeTokens.pickingSoft,
-                                                        color: moveDestPos === p.id ? '#000' : themeTokens.picking,
-                                                        border: `1px solid ${themeTokens.pickingBorder}`,
-                                                        cursor: 'pointer',
-                                                    }}
-                                                />
-                                            ))}
-                                        </Box>
-                                    )}
-                                    {sameItemPositions.length > 0 && (
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.7, flexWrap: 'wrap' }}>
-                                            <Typography variant="caption" sx={{ color: themeTokens.accent, fontSize: '0.7rem', fontWeight: 800 }}>
-                                                Consolidar con mismo material:
-                                            </Typography>
-                                            {sameItemPositions.map((p: any) => (
-                                                <Chip
-                                                    key={p.id}
-                                                    size="small"
-                                                    label={p.codigo}
-                                                    onClick={() => {
-                                                        setMoveError('');
-                                                        setMoveDestPos(p.id);
-                                                    }}
-                                                    sx={{
-                                                        height: 22,
-                                                        fontSize: '0.71rem',
-                                                        fontWeight: 800,
-                                                        bgcolor: moveDestPos === p.id ? themeTokens.accent : themeTokens.accentSoft,
-                                                        color: moveDestPos === p.id ? '#000' : themeTokens.textAccent,
-                                                        border: `1px solid ${themeTokens.accentBorder}`,
-                                                        cursor: 'pointer',
-                                                    }}
-                                                />
-                                            ))}
-                                        </Box>
-                                    )}
-                                    {emptyPositionsSuggested.length > 0 && (
-                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.7, flexWrap: 'wrap' }}>
-                                            <Typography variant="caption" sx={{ color: themeTokens.move, fontSize: '0.7rem', fontWeight: 800 }}>
-                                                Libres en reserva:
-                                            </Typography>
-                                            {emptyPositionsSuggested.map((p: any) => (
-                                                <Chip
-                                                    key={p.id}
-                                                    size="small"
-                                                    label={p.codigo}
-                                                    onClick={() => {
-                                                        setMoveError('');
-                                                        setMoveDestPos(p.id);
-                                                    }}
-                                                    sx={{
-                                                        height: 22,
-                                                        fontSize: '0.71rem',
-                                                        fontWeight: 800,
-                                                        bgcolor: moveDestPos === p.id ? themeTokens.move : themeTokens.moveSoft,
-                                                        color: moveDestPos === p.id ? '#000' : themeTokens.move,
-                                                        border: `1px solid ${themeTokens.moveBorder}`,
-                                                        cursor: 'pointer',
-                                                    }}
-                                                />
-                                            ))}
-                                        </Box>
-                                    )}
-                                </Box>
-                            )}
-
                             <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', mb: 1.5 }}>
                                 {depots.length > 1 && (
                                     <TextField
@@ -3291,7 +3163,7 @@ export default function DashboardDepositoPage() {
                                     loading={isFetchingGlobalStock}
                                     getOptionLabel={(option: any) => option.codigo || ''}
                                     isOptionEqualToValue={(option: any, value: any) => option?.id === value?.id}
-                                    filterOptions={createSmartFilterOptions((opt: any) => [opt.codigo, opt.contentsSummary, opt.categoria])}
+                                    filterOptions={createSmartFilterOptions((opt: any) => [opt.codigo, opt.categoria])}
                                     autoHighlight
                                     selectOnFocus
                                     renderOption={(props, option: any) => (
@@ -3301,51 +3173,45 @@ export default function DashboardDepositoPage() {
                                             key={option.id}
                                             sx={{
                                                 display: 'flex',
-                                                flexDirection: 'column',
-                                                alignItems: 'flex-start',
-                                                py: 1,
+                                                justifyContent: 'space-between',
+                                                alignItems: 'center',
+                                                gap: 1,
+                                                py: 0.75,
                                                 px: 1.5,
                                                 borderBottom: `1px solid ${themeTokens.border}`,
                                                 width: '100%',
                                             }}
                                         >
-                                            <Box sx={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center', gap: 1 }}>
-                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-                                                    <Typography variant="body2" sx={{ fontWeight: 800 }}>
-                                                        {option.codigo}
-                                                    </Typography>
-                                                    {option.isPicking && (
-                                                        <Chip
-                                                            size="small"
-                                                            label="PICKING"
-                                                            sx={{
-                                                                height: 18,
-                                                                fontSize: '0.6rem',
-                                                                fontWeight: 900,
-                                                                bgcolor: themeTokens.pickingSoft,
-                                                                color: themeTokens.picking,
-                                                            }}
-                                                        />
-                                                    )}
-                                                </Box>
-                                                {option.isOccupied ? (
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                                                <Typography variant="body2" sx={{ fontWeight: 800 }}>
+                                                    {option.codigo}
+                                                </Typography>
+                                                {option.isPicking && (
                                                     <Chip
                                                         size="small"
-                                                        label={`${option.currentStock.length} lote(s)`}
-                                                        sx={{ bgcolor: themeTokens.fifoSoft, color: themeTokens.fifo, fontSize: '0.68rem', fontWeight: 700, height: 20 }}
-                                                    />
-                                                ) : (
-                                                    <Chip
-                                                        size="small"
-                                                        label="Vacía"
-                                                        sx={{ bgcolor: themeTokens.pickingSoft, color: themeTokens.picking, fontSize: '0.68rem', fontWeight: 700, height: 20 }}
+                                                        label="PICKING"
+                                                        sx={{
+                                                            height: 18,
+                                                            fontSize: '0.6rem',
+                                                            fontWeight: 900,
+                                                            bgcolor: themeTokens.pickingSoft,
+                                                            color: themeTokens.picking,
+                                                        }}
                                                     />
                                                 )}
                                             </Box>
-                                            {option.isOccupied && (
-                                                <Typography variant="caption" sx={{ color: themeTokens.textMuted, fontSize: '0.72rem', mt: 0.4 }}>
-                                                    {option.contentsSummary}
-                                                </Typography>
+                                            {option.isOccupied ? (
+                                                <Chip
+                                                    size="small"
+                                                    label={`${option.currentStock.length} lote(s)`}
+                                                    sx={{ bgcolor: themeTokens.fifoSoft, color: themeTokens.fifo, fontSize: '0.68rem', fontWeight: 700, height: 20 }}
+                                                />
+                                            ) : (
+                                                <Chip
+                                                    size="small"
+                                                    label="Vacía"
+                                                    sx={{ bgcolor: themeTokens.pickingSoft, color: themeTokens.picking, fontSize: '0.68rem', fontWeight: 700, height: 20 }}
+                                                />
                                             )}
                                         </Box>
                                     )}

@@ -48,12 +48,19 @@ export function AdjustStockDialog({
         setSecundaria(val);
         const sNum = parseFloat(val.replace(',', '.'));
         if (!isNaN(sNum) && sNum >= 0) {
+            const currentSec = Number(entry.qtySecundaria);
+            const currentPrinc = Number(entry.qtyPrincipal);
             const kpc = item.kilosPorCaja;
-            if (kpc != null && Number(kpc) > 0) {
+
+            if (currentSec > 0 && currentPrinc > 0) {
+                if (Math.abs(sNum - currentSec) < 0.0001) {
+                    setPrincipal(String(currentPrinc));
+                } else {
+                    const ratio = currentPrinc / currentSec;
+                    setPrincipal(String(Math.round(sNum * ratio * 100) / 100));
+                }
+            } else if (kpc != null && Number(kpc) > 0) {
                 setPrincipal(String(Math.round(sNum * Number(kpc) * 100) / 100));
-            } else if (Number(entry.qtySecundaria) > 0 && Number(entry.qtyPrincipal) > 0) {
-                const ratio = Number(entry.qtyPrincipal) / Number(entry.qtySecundaria);
-                setPrincipal(String(Math.round(sNum * ratio * 100) / 100));
             }
         }
     };
