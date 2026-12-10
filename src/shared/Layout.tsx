@@ -16,6 +16,7 @@ import {
     // CalendarMonthOutlined,
     UploadFileOutlined,
     SwapHorizOutlined,
+    MultipleStopOutlined,
     EditNoteOutlined,
     HistoryOutlined,
     AssessmentOutlined,
@@ -162,6 +163,7 @@ const navGroups: NavGroup[] = [
                     { to: '/deposito/programacion', label: 'Planificación Semanal', icon: <EventNoteOutlined sx={ic} /> },
                     { to: '/stock', label: 'Stock', icon: <Inventory2Outlined sx={ic} /> },
                     { to: '/movimientos', label: 'Movimientos', icon: <SwapHorizOutlined sx={ic} /> },
+                    { to: '/movimientos-multiples', label: 'Movimientos Múltiples', icon: <MultipleStopOutlined sx={ic} /> },
                     { to: '/remitos-entrada', label: 'Entrada de mercadería', icon: <CallReceivedOutlined sx={ic} /> },
                     { to: '/remitos-salida', label: 'Salida de mercadería', icon: <CallMadeOutlined sx={ic} /> },
                     { to: '/deposito/picking', label: 'Picking de Hilados', icon: <CategoryOutlined sx={ic} /> },
@@ -401,7 +403,7 @@ export default function Layout() {
 
         const sectorRoutes: Record<string, string[]> = {
             DEPOSITO: [
-                '/deposito/dashboard', '/deposito/centro-comando', '/deposito/tareas', '/deposito/programacion', '/stock', '/movimientos', '/deposito/picking',
+                '/deposito/dashboard', '/deposito/centro-comando', '/deposito/tareas', '/deposito/programacion', '/stock', '/movimientos', '/movimientos-multiples', '/deposito/picking',
                 '/deposito/picking-produccion',
                 '/produccion/abastecimiento-hilado',
                 '/remitos-entrada', '/remitos-salida',

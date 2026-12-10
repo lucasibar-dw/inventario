@@ -591,6 +591,9 @@ export default function MovimientosPage() {
                 subtitle="Transferencias entre posiciones y edición rápida"
                 hideTitleOnMobile
             >
+                <Btn variant="secondary" small={isMobile} onClick={() => navigate('/movimientos-multiples')}>
+                    ⇄ Movimientos Múltiples
+                </Btn>
                 {!isMobile && canAdjust && <Btn onClick={() => setQuickAddModal(true)}>+ Adición Rápida</Btn>}
             </PageHeader>
 
