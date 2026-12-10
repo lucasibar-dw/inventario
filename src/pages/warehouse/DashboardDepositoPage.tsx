@@ -737,6 +737,42 @@ export default function DashboardDepositoPage() {
         }
     };
 
+    const originStockItems = useMemo(() => {
+        if (!moveEntry) return [];
+        if (!moveEntry.posicionId) return [moveEntry];
+        const pool = globalStock.length > 0 ? globalStock : rawStock;
+        const found = pool.filter((s: any) => s.posicionId === moveEntry.posicionId && Number(s.qtyPrincipal) > 0);
+        return found.length > 0 ? found : [moveEntry];
+    }, [globalStock, rawStock, moveEntry]);
+
+    const selectedLinesToMove = useMemo(() => {
+        return originStockItems
+            .filter((entry: any) => {
+                const state = moveItemsState[entry.id];
+                if (!state?.selected) return false;
+                const qty = parseFloat(String(state.kilos).replace(',', '.'));
+                return !isNaN(qty) && qty > 0;
+            })
+            .map((entry: any) => {
+                const state = moveItemsState[entry.id];
+                const kilos = parseFloat(String(state.kilos).replace(',', '.'));
+                const cajas = state.cajas ? parseFloat(String(state.cajas).replace(',', '.')) : null;
+                return {
+                    entry,
+                    kilos,
+                    cajas: cajas !== null && !isNaN(cajas) ? cajas : null,
+                };
+            });
+    }, [originStockItems, moveItemsState]);
+
+    const movingCategory = useMemo(() => {
+        const refEntry = selectedLinesToMove[0]?.entry || moveEntry;
+        const rawItem = refEntry?.batch?.item;
+        if (!rawItem) return '';
+        const fullItem = itemsById.get(rawItem.id) || rawItem;
+        return String(fullItem?.category?.nombre || fullItem?.categoria || '').trim();
+    }, [selectedLinesToMove, moveEntry, itemsById]);
+
     const destPositions = useMemo(() => {
         if (!moveDestDepot) return [];
         const targetDepot = depots.find((d: any) => d.id === moveDestDepot);
@@ -751,12 +787,20 @@ export default function DashboardDepositoPage() {
             }
         });
 
+        const movingCatNorm = movingCategory.toLocaleUpperCase('es');
+
         return targetDepot.positions
             .filter((p: any) => p.activo && p.id !== moveEntry?.posicionId)
             .map((p: any) => {
                 const currentStock = stockByPos[p.id] || [];
                 const isOccupied = currentStock.length > 0;
                 const isPicking = String(p.categoria || '').trim().toUpperCase() === 'PICKING';
+                const posCatP = String(p.categoriaPrincipal || '').trim().toLocaleUpperCase('es');
+                const isCategoryMatch =
+                    !isOccupied &&
+                    isUsableEmptyPosition(p) &&
+                    Boolean(movingCatNorm) &&
+                    posCatP === movingCatNorm;
 
                 let contentsSummary = '';
                 if (isOccupied) {
@@ -778,51 +822,33 @@ export default function DashboardDepositoPage() {
                     ...p,
                     isOccupied,
                     isPicking,
+                    isCategoryMatch,
                     currentStock,
                     contentsSummary,
                     label: `${p.codigo} ${isOccupied ? `— [Ocupada: ${contentsSummary}]` : '— [Vacía]'}`,
                 };
+            })
+            .sort((a: any, b: any) => {
+                if (a.isCategoryMatch !== b.isCategoryMatch) return a.isCategoryMatch ? -1 : 1;
+                return String(a.codigo || '').localeCompare(String(b.codigo || ''), 'es', { numeric: true });
             });
-    }, [depots, moveDestDepot, moveEntry, globalStock, rawStock]);
+    }, [depots, moveDestDepot, moveEntry, globalStock, rawStock, movingCategory]);
+
+    const categorySuggestedPositions = useMemo(
+        () => destPositions.filter((p: any) => p.isCategoryMatch).slice(0, 5),
+        [destPositions],
+    );
 
     const selectedDestPosData = useMemo(() => {
         if (!moveDestPos) return null;
         return destPositions.find((p: any) => p.id === moveDestPos) || null;
     }, [destPositions, moveDestPos]);
 
-    const originStockItems = useMemo(() => {
-        if (!moveEntry) return [];
-        if (!moveEntry.posicionId) return [moveEntry];
-        const pool = globalStock.length > 0 ? globalStock : rawStock;
-        const found = pool.filter((s: any) => s.posicionId === moveEntry.posicionId && Number(s.qtyPrincipal) > 0);
-        return found.length > 0 ? found : [moveEntry];
-    }, [globalStock, rawStock, moveEntry]);
-
     const selectedDestStock = useMemo(() => {
         if (!moveDestPos) return [];
         const pool = globalStock.length > 0 ? globalStock : rawStock;
         return pool.filter((s: any) => s.posicionId === moveDestPos && Number(s.qtyPrincipal) > 0);
     }, [globalStock, rawStock, moveDestPos]);
-
-    const selectedLinesToMove = useMemo(() => {
-        return originStockItems
-            .filter((entry: any) => {
-                const state = moveItemsState[entry.id];
-                if (!state?.selected) return false;
-                const qty = parseFloat(String(state.kilos).replace(',', '.'));
-                return !isNaN(qty) && qty > 0;
-            })
-            .map((entry: any) => {
-                const state = moveItemsState[entry.id];
-                const kilos = parseFloat(String(state.kilos).replace(',', '.'));
-                const cajas = state.cajas ? parseFloat(String(state.cajas).replace(',', '.')) : null;
-                return {
-                    entry,
-                    kilos,
-                    cajas: cajas !== null && !isNaN(cajas) ? cajas : null,
-                };
-            });
-    }, [originStockItems, moveItemsState]);
 
     const totalKilosToMove = useMemo(
         () => selectedLinesToMove.reduce((acc, curr) => acc + curr.kilos, 0),
@@ -3207,11 +3233,21 @@ export default function DashboardDepositoPage() {
                                                     sx={{ bgcolor: themeTokens.fifoSoft, color: themeTokens.fifo, fontSize: '0.68rem', fontWeight: 700, height: 20 }}
                                                 />
                                             ) : (
-                                                <Chip
-                                                    size="small"
-                                                    label="Vacía"
-                                                    sx={{ bgcolor: themeTokens.pickingSoft, color: themeTokens.picking, fontSize: '0.68rem', fontWeight: 700, height: 20 }}
-                                                />
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
+                                                    {option.isCategoryMatch && (
+                                                        <Typography
+                                                            variant="caption"
+                                                            sx={{ color: themeTokens.textMuted, fontSize: '0.66rem', fontWeight: 600 }}
+                                                        >
+                                                            Sugerida
+                                                        </Typography>
+                                                    )}
+                                                    <Chip
+                                                        size="small"
+                                                        label="Vacía"
+                                                        sx={{ bgcolor: themeTokens.pickingSoft, color: themeTokens.picking, fontSize: '0.68rem', fontWeight: 700, height: 20 }}
+                                                    />
+                                                </Box>
                                             )}
                                         </Box>
                                     )}
@@ -3238,6 +3274,41 @@ export default function DashboardDepositoPage() {
                                     )}
                                 />
                             </Box>
+
+                            {categorySuggestedPositions.length > 0 && (
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexWrap: 'wrap', mt: -0.6, mb: 1.3 }}>
+                                    <Typography variant="caption" sx={{ color: themeTokens.textMuted, fontSize: '0.69rem' }}>
+                                        Vacías ({movingCategory}):
+                                    </Typography>
+                                    {categorySuggestedPositions.map((p: any) => {
+                                        const isSelected = moveDestPos === p.id;
+                                        return (
+                                            <Chip
+                                                key={p.id}
+                                                size="small"
+                                                label={p.codigo}
+                                                onClick={() => {
+                                                    setMoveError('');
+                                                    setMoveDestPos(p.id);
+                                                }}
+                                                sx={{
+                                                    height: 20,
+                                                    fontSize: '0.69rem',
+                                                    fontWeight: 700,
+                                                    bgcolor: isSelected ? themeTokens.pickingSoft : 'rgba(255, 255, 255, 0.04)',
+                                                    color: isSelected ? themeTokens.picking : themeTokens.textSecondary,
+                                                    border: `1px solid ${isSelected ? themeTokens.pickingBorder : themeTokens.border}`,
+                                                    cursor: 'pointer',
+                                                    '&:hover': {
+                                                        bgcolor: 'rgba(255, 255, 255, 0.08)',
+                                                        borderColor: themeTokens.borderStrong,
+                                                    },
+                                                }}
+                                            />
+                                        );
+                                    })}
+                                </Box>
+                            )}
 
                             {selectedDestPosData ? (
                                 selectedDestStock.length === 0 ? (
