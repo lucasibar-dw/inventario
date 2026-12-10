@@ -452,16 +452,18 @@ export default function DashboardDepositoPage() {
             const current = prev[entryId];
             const willBeSelected = !current?.selected;
             const originItem = originStockItems.find((s: any) => s.id === entryId);
-            const defaultPrinc = originItem ? String(originItem.qtyPrincipal || 0) : '0';
-            const defaultSec = originItem && originItem.qtySecundaria ? String(originItem.qtySecundaria) : '';
+            const totalPrinc = originItem ? Number(originItem.qtyPrincipal || 0) : 0;
+            const totalSec = originItem ? Number(originItem.qtySecundaria || 0) : 0;
+            const defaultPrinc = String(totalPrinc);
+            const defaultSec = totalSec > 0 ? String(totalSec) : '';
 
             return {
                 ...prev,
                 [entryId]: {
                     ...current,
                     selected: willBeSelected,
-                    kilos: willBeSelected && (!current?.kilos || current.kilos === '0') ? defaultPrinc : current?.kilos || defaultPrinc,
-                    cajas: willBeSelected && !current?.cajas ? defaultSec : current?.cajas || defaultSec,
+                    kilos: willBeSelected && (!current?.kilos || Number(current.kilos) <= 0) ? defaultPrinc : current?.kilos || defaultPrinc,
+                    cajas: willBeSelected && (!current?.cajas || Number(current.cajas) <= 0) ? defaultSec : current?.cajas || defaultSec,
                 },
             };
         });
@@ -470,10 +472,12 @@ export default function DashboardDepositoPage() {
     const handleSelectAllLines = (selectAll: boolean = true) => {
         const next: Record<string, any> = {};
         originStockItems.forEach((item: any) => {
+            const totalPrinc = Number(item.qtyPrincipal || 0);
+            const totalSec = Number(item.qtySecundaria || 0);
             next[item.id] = {
                 selected: selectAll,
-                kilos: selectAll ? String(item.qtyPrincipal || 0) : '0',
-                cajas: selectAll ? (item.qtySecundaria ? String(item.qtySecundaria) : '') : '',
+                kilos: selectAll ? String(totalPrinc) : '0',
+                cajas: selectAll ? (totalSec > 0 ? String(totalSec) : '') : '',
                 isManualKilos: false,
             };
         });
@@ -488,7 +492,7 @@ export default function DashboardDepositoPage() {
         setMoveObs('');
         setMoveError('');
 
-        const pool = globalStock.length > 0 ? globalStock : rawStock;
+        const pool = rawStock.length > 0 ? rawStock : globalStock;
         const positionItems = entry.posicionId
             ? pool.filter((s: any) => s.posicionId === entry.posicionId && Number(s.qtyPrincipal) > 0)
             : [entry];
@@ -498,13 +502,13 @@ export default function DashboardDepositoPage() {
         itemsToInit.forEach((item: any) => {
             const isTarget = item.id === entry.id;
             const totalPrinc = Number(item.qtyPrincipal || 0);
-            const defaultSec = item.qtySecundaria ? String(item.qtySecundaria) : '';
+            const totalSec = Number(item.qtySecundaria || 0);
 
-            // Por defecto precargamos el total de la línea para mover completo sin riesgo de dejar saldos atrás
+            // Por defecto precargamos el total actual de la línea para mover completo sin riesgo de dejar saldos atrás
             initialMap[item.id] = {
                 selected: isTarget,
                 kilos: String(totalPrinc),
-                cajas: defaultSec,
+                cajas: totalSec > 0 ? String(totalSec) : '',
                 isManualKilos: false,
             };
         });
@@ -740,10 +744,23 @@ export default function DashboardDepositoPage() {
     const originStockItems = useMemo(() => {
         if (!moveEntry) return [];
         if (!moveEntry.posicionId) return [moveEntry];
-        const pool = globalStock.length > 0 ? globalStock : rawStock;
+        const pool = rawStock.length > 0 ? rawStock : globalStock;
         const found = pool.filter((s: any) => s.posicionId === moveEntry.posicionId && Number(s.qtyPrincipal) > 0);
         return found.length > 0 ? found : [moveEntry];
-    }, [globalStock, rawStock, moveEntry]);
+    }, [rawStock, globalStock, moveEntry]);
+
+    const sortedOriginStockItems = useMemo(() => {
+        if (originStockItems.length <= 1) return originStockItems;
+        return [...originStockItems].sort((a: any, b: any) => {
+            const aSel = !!moveItemsState[a.id]?.selected;
+            const bSel = !!moveItemsState[b.id]?.selected;
+            if (aSel !== bSel) return aSel ? -1 : 1;
+            const aIsEntry = a.id === moveEntry?.id;
+            const bIsEntry = b.id === moveEntry?.id;
+            if (aIsEntry !== bIsEntry) return aIsEntry ? -1 : 1;
+            return 0;
+        });
+    }, [originStockItems, moveItemsState, moveEntry]);
 
     const selectedLinesToMove = useMemo(() => {
         return originStockItems
@@ -2968,17 +2985,17 @@ export default function DashboardDepositoPage() {
                                         : {}),
                                 }}
                             >
-                                {originStockItems.map((entry: any) => {
+                                {sortedOriginStockItems.map((entry: any) => {
                                     const isSingleLot = originStockItems.length === 1;
+                                    const maxPrinc = Number(entry.qtyPrincipal || 0);
+                                    const maxSec = Number(entry.qtySecundaria || 0);
                                     const lineState = moveItemsState[entry.id] || {
                                         selected: isSingleLot,
-                                        kilos: String(entry.qtyPrincipal || 0),
-                                        cajas: entry.qtySecundaria ? String(entry.qtySecundaria) : '',
+                                        kilos: String(maxPrinc),
+                                        cajas: maxSec > 0 ? String(maxSec) : '',
                                         isManualKilos: false,
                                     };
                                     const isSelected = isSingleLot || !!lineState.selected;
-                                    const maxPrinc = Number(entry.qtyPrincipal || 0);
-                                    const maxSec = Number(entry.qtySecundaria || 0);
                                     const uPrinc = formatUnitLabel(entry.batch?.item?.unidadPrincipal, 'kg');
                                     const uSec = formatUnitLabel(entry.batch?.item?.unidadSecundaria, 'bultos');
 
@@ -3031,110 +3048,33 @@ export default function DashboardDepositoPage() {
                                             </Box>
 
                                             {isSelected && (
-                                                <Box sx={{ mt: 1.1, pt: 1.1, borderTop: `1px dashed ${themeTokens.border}`, display: 'flex', flexDirection: 'column', gap: 1.1 }}>
-                                                    {maxSec > 0 && (
-                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6, flexWrap: 'wrap' }}>
-                                                            <Typography variant="caption" sx={{ color: themeTokens.textMuted, fontSize: '0.7rem', fontWeight: 700 }}>
-                                                                Cantidad rápida:
-                                                            </Typography>
-                                                            {maxSec > 1 && (
-                                                                <Button
-                                                                    size="small"
-                                                                    variant={String(lineState.cajas) === String(maxSec) ? 'contained' : 'outlined'}
-                                                                    disableElevation
-                                                                    onClick={() => {
-                                                                        setMoveError('');
-                                                                        handleLineCajasChange(entry, String(maxSec));
-                                                                    }}
-                                                                    sx={{
-                                                                        height: 24,
-                                                                        fontSize: '0.7rem',
-                                                                        fontWeight: 800,
-                                                                        p: '0 9px',
-                                                                        borderRadius: 1.5,
-                                                                        textTransform: 'none',
-                                                                        bgcolor:
-                                                                            String(lineState.cajas) === String(maxSec)
-                                                                                ? themeTokens.accent
-                                                                                : 'transparent',
-                                                                        color:
-                                                                            String(lineState.cajas) === String(maxSec)
-                                                                                ? '#000'
-                                                                                : themeTokens.accent,
-                                                                        borderColor: themeTokens.accentBorder,
-                                                                    }}
-                                                                >
-                                                                    Todo ({maxSec})
-                                                                </Button>
-                                                            )}
-                                                            {[1, 2, 3, 5, 10]
-                                                                .filter((n) => n < maxSec)
-                                                                .map((num) => (
-                                                                    <Button
-                                                                        key={num}
-                                                                        size="small"
-                                                                        variant={String(lineState.cajas) === String(num) ? 'contained' : 'outlined'}
-                                                                        disableElevation
-                                                                        onClick={() => {
-                                                                            setMoveError('');
-                                                                            handleLineCajasChange(entry, String(num));
-                                                                        }}
-                                                                        sx={{
-                                                                            minWidth: 32,
-                                                                            height: 24,
-                                                                            fontSize: '0.7rem',
-                                                                            fontWeight: 700,
-                                                                            p: '0 8px',
-                                                                            borderRadius: 1.5,
-                                                                            textTransform: 'none',
-                                                                            bgcolor:
-                                                                                String(lineState.cajas) === String(num)
-                                                                                    ? themeTokens.move
-                                                                                    : 'transparent',
-                                                                            color:
-                                                                                String(lineState.cajas) === String(num)
-                                                                                    ? '#000'
-                                                                                    : themeTokens.textSecondary,
-                                                                            borderColor:
-                                                                                String(lineState.cajas) === String(num)
-                                                                                    ? themeTokens.move
-                                                                                    : themeTokens.borderStrong,
-                                                                        }}
-                                                                    >
-                                                                        {num} {uSec}
-                                                                    </Button>
-                                                                ))}
-                                                        </Box>
-                                                    )}
-
-                                                    <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-                                                        {(entry.batch?.item?.unidadSecundaria || maxSec > 0) && (
-                                                            <TextField
-                                                                label={`Cantidad (${uSec})`}
-                                                                type="number"
-                                                                size="small"
-                                                                placeholder={maxSec > 0 ? `Máx: ${maxSec}` : '0'}
-                                                                value={lineState.cajas}
-                                                                onChange={(e) => {
-                                                                    setMoveError('');
-                                                                    handleLineCajasChange(entry, e.target.value);
-                                                                }}
-                                                                sx={{ flex: '1 1 130px', ...fieldSx }}
-                                                            />
-                                                        )}
+                                                <Box sx={{ mt: 1.1, pt: 1.1, borderTop: `1px dashed ${themeTokens.border}`, display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
+                                                    {(entry.batch?.item?.unidadSecundaria || maxSec > 0) && (
                                                         <TextField
-                                                            label={`Cantidad a mover * (${uPrinc})`}
+                                                            label={`Cantidad (${uSec})`}
                                                             type="number"
                                                             size="small"
-                                                            placeholder={`Máx: ${maxPrinc}`}
-                                                            value={lineState.kilos}
+                                                            placeholder={maxSec > 0 ? `Máx: ${maxSec}` : '0'}
+                                                            value={lineState.cajas}
                                                             onChange={(e) => {
                                                                 setMoveError('');
-                                                                handleLineKilosChange(entry.id, e.target.value);
+                                                                handleLineCajasChange(entry, e.target.value);
                                                             }}
                                                             sx={{ flex: '1 1 130px', ...fieldSx }}
                                                         />
-                                                    </Box>
+                                                    )}
+                                                    <TextField
+                                                        label={`Cantidad a mover * (${uPrinc})`}
+                                                        type="number"
+                                                        size="small"
+                                                        placeholder={`Máx: ${maxPrinc}`}
+                                                        value={lineState.kilos}
+                                                        onChange={(e) => {
+                                                            setMoveError('');
+                                                            handleLineKilosChange(entry.id, e.target.value);
+                                                        }}
+                                                        sx={{ flex: '1 1 130px', ...fieldSx }}
+                                                    />
                                                 </Box>
                                             )}
                                         </Box>
