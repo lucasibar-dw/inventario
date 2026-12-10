@@ -23,6 +23,7 @@ interface QueuedMovement {
     descripcion: string;
     categoria: string | null;
     lotNumber: string;
+    remitoNumero: string | null;
     unidadPrincipal: string;
     unidadSecundaria: string | null;
     kilosPorCaja: number | null;
@@ -105,6 +106,7 @@ export default function MovimientosMultiplesPage() {
             depotId: originDepotId || undefined,
             positionId: originPosId || undefined,
             limit: originPosId ? undefined : 300,
+            includeRemitoInfo: true,
         },
         { skip: shouldSkipStock }
     );
@@ -150,6 +152,8 @@ export default function MovimientosMultiplesPage() {
                 entry.batch?.item?.codigoInterno,
                 entry.batch?.item?.category?.nombre || entry.batch?.item?.categoria,
                 entry.batch?.lotNumber,
+                entry.remitoNumero,
+                entry.containerNumber,
                 entry.batch?.supplier?.name,
                 entry.posicion?.codigo,
                 entry.posicion?.depot?.nombre
@@ -211,6 +215,7 @@ export default function MovimientosMultiplesPage() {
                 descripcion: item.descripcion || 'Material',
                 categoria: item.category?.nombre || item.categoria || null,
                 lotNumber: batch.lotNumber || '—',
+                remitoNumero: entry.remitoNumero || null,
                 unidadPrincipal: item.unidadPrincipal || 'kg',
                 unidadSecundaria: item.unidadSecundaria || null,
                 kilosPorCaja: item.kilosPorCaja != null ? Number(item.kilosPorCaja) : null,
@@ -586,10 +591,10 @@ export default function MovimientosMultiplesPage() {
                         disabled={!originDepotId}
                     />
                     <Input
-                        label="Buscar material, código, lote o posición"
+                        label="Buscar material, código, partida, remito o posición"
                         value={searchText}
                         onChange={setSearchText}
-                        placeholder="Ej: 40/1 negro, Lote 123, A-01..."
+                        placeholder="Ej: 40/1 negro, Partida 123, Remito 0001-..., A-01..."
                     />
 
                     {!isMobile && (
@@ -670,7 +675,8 @@ export default function MovimientosMultiplesPage() {
                                     </th>
                                     <th style={thStyle}>Posición</th>
                                     <th style={thStyle}>Material</th>
-                                    <th style={thStyle}>Lote</th>
+                                    <th style={thStyle}>Partida</th>
+                                    <th style={thStyle}>Remito</th>
                                     <th style={{ ...thStyle, textAlign: 'right' }}>Disponible</th>
                                     <th style={{ ...thStyle, textAlign: 'right' }}>Unidades</th>
                                     <th style={{ ...thStyle, textAlign: 'right', width: '110px' }}>Acción</th>
@@ -732,6 +738,22 @@ export default function MovimientosMultiplesPage() {
                                                 <span style={{ fontSize: '12px', fontWeight: 600 }}>
                                                     {entry.batch?.lotNumber || '—'}
                                                 </span>
+                                            </td>
+                                            <td style={tdStyle}>
+                                                {entry.remitoNumero ? (
+                                                    <span
+                                                        style={{
+                                                            fontSize: '12px',
+                                                            color: '#38bdf8',
+                                                            fontWeight: 600,
+                                                            whiteSpace: 'nowrap',
+                                                        }}
+                                                    >
+                                                        {entry.remitoNumero}
+                                                    </span>
+                                                ) : (
+                                                    <span style={{ opacity: 0.4 }}>—</span>
+                                                )}
                                             </td>
                                             <td style={{ ...tdStyle, textAlign: 'right' }}>
                                                 <div style={{ fontWeight: 700, fontSize: '13px' }}>
@@ -890,7 +912,7 @@ export default function MovimientosMultiplesPage() {
                             <thead>
                                 <tr style={{ borderBottom: '1px solid var(--border-color, #2a2d3e)' }}>
                                     <th style={{ ...thStyle, width: '36px', textAlign: 'center' }}>#</th>
-                                    <th style={thStyle}>Material / Lote</th>
+                                    <th style={thStyle}>Material / Partida / Remito</th>
                                     <th style={thStyle}>Origen</th>
                                     <th style={{ ...thStyle, minWidth: '250px' }}>Destino</th>
                                     <th style={{ ...thStyle, width: '115px' }}>Unidades</th>
@@ -936,7 +958,12 @@ export default function MovimientosMultiplesPage() {
                                                     {row.descripcion}
                                                 </div>
                                                 <div style={{ fontSize: '11px', color: '#818cf8', marginTop: '2px' }}>
-                                                    Lote: {row.lotNumber}
+                                                    Partida: {row.lotNumber}
+                                                    {row.remitoNumero && (
+                                                        <span style={{ color: '#38bdf8', fontWeight: 600 }}>
+                                                            {' '}· Remito: {row.remitoNumero}
+                                                        </span>
+                                                    )}
                                                     {row.codigoInterno ? ` · ${row.codigoInterno}` : ''}
                                                 </div>
                                                 {errs.length > 0 && (
