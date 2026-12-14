@@ -5,6 +5,7 @@ import { LoginPage } from '../../pages/login/LoginPage';
 import Layout from '../../shared/Layout';
 import { useSelector } from 'react-redux';
 import { selectCurrentUser } from '../../entities/auth/model/authSlice';
+import { resolveUserHome } from './defaultRoutes';
 
 import { PageLoader } from '../../shared/ui';
 
@@ -103,31 +104,9 @@ const LazyRoute = ({ element: Element, props }: { element: any; props?: any }) =
   </Suspense>
 );
 
-const getHome = (role?: string, sector?: string | null, sectors?: string[]) => {
-    const r = role?.toUpperCase();
-    if (r === 'ADMIN') return '/admin/dashboard';
-
-    const secList: string[] = sectors && sectors.length > 0
-        ? sectors.map(s => s.toUpperCase())
-        : (sector ? sector.split(/[,;|]/).map(s => s.trim().toUpperCase()).filter(Boolean) : []);
-
-    if (secList.includes('PRODUCCION')) return '/produccion/planificacion';
-    if (secList.includes('COMPRAS')) return '/compras/dashboard';
-    if (secList.includes('IMPORTACIONES')) return '/importaciones/remitos';
-    if (secList.includes('DEPOSITO')) return '/deposito/dashboard';
-    if (secList.includes('DESARROLLO')) return '/desarrollo/articulos';
-    if (secList.includes('VENTAS')) return '/ventas/dashboard';
-    if (secList.includes('MANTENIMIENTO')) return '/mantenimiento/dashboard';
-    if (secList.includes('CALIDAD')) return '/calidad/cuarentena';
-    if (secList.includes('FINANZAS')) return '/finanzas/dashboard';
-    if (secList.includes('RRHH')) return '/rrhh/dashboard';
-
-    return '/deposito/dashboard';
-};
-
 const RootRedirect = () => {
   const user = useSelector(selectCurrentUser);
-  return <Navigate to={getHome(user?.role, user?.sector, user?.sectors)} replace />;
+  return <Navigate to={resolveUserHome(user, 'root')} replace />;
 };
 
 export const router = createBrowserRouter([

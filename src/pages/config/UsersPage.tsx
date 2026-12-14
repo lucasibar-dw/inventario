@@ -1,10 +1,13 @@
 import { useState, useMemo } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import {
     useGetUsersQuery,
     useCreateUserMutation,
     useUpdateUserMutation,
     type User,
 } from '../../entities/auth/api/authApi';
+import { selectCurrentUser, updateUserData } from '../../entities/auth/model/authSlice';
+import { getAccessibleDefaultRoutes, getDefaultRouteLabel } from '../../app/routes/defaultRoutes';
 import { useGetDepotsQuery } from '../../features/warehouse/deposito/api/deposito.api';
 import {
     PageHeader,
@@ -38,6 +41,8 @@ const ROLE_META: Record<string, { label: string; color: string }> = {
 
 export default function UsersPage() {
     const isMobile = useIsMobile();
+    const dispatch = useDispatch();
+    const currentUser = useSelector(selectCurrentUser);
     const { data: users = [], isLoading: loadingUsers } = useGetUsersQuery();
     const { data: rawDepots = [] } = useGetDepotsQuery();
     const depots = useMemo(() => rawDepots.filter((d: any) => d.activo !== false), [rawDepots]);
@@ -68,6 +73,7 @@ export default function UsersPage() {
         role: 'SUPERVISOR',
         sectors: ['DEPOSITO'] as string[],
         allowedDepotIds: [] as string[],
+        defaultRoute: '',
     });
 
     // Modales de edición
@@ -138,8 +144,9 @@ export default function UsersPage() {
                 const sectorLabels = uSectors
                     .map((sec) => ALL_SECTORS.find((s) => s.key === sec)?.label || sec)
                     .join(' ');
+                const defaultRouteLabel = getDefaultRouteLabel(u.defaultRoute);
 
-                if (!matchesSearch(quickSearch, u.username, uRole, sectorLabels, depotNames)) {
+                if (!matchesSearch(quickSearch, u.username, uRole, sectorLabels, depotNames, defaultRouteLabel, u.defaultRoute || '')) {
                     return false;
                 }
             }
@@ -161,6 +168,7 @@ export default function UsersPage() {
                 role: newUserForm.role,
                 sectors: newUserForm.role === 'ADMIN' ? [] : newUserForm.sectors,
                 allowedDepotIds: newUserForm.role === 'ADMIN' ? [] : newUserForm.allowedDepotIds,
+                defaultRoute: newUserForm.defaultRoute || null,
             }).unwrap();
             setShowNewUserModal(false);
             setNewUserForm({
@@ -169,6 +177,7 @@ export default function UsersPage() {
                 role: 'SUPERVISOR',
                 sectors: ['DEPOSITO'],
                 allowedDepotIds: [],
+                defaultRoute: '',
             });
             notify('ok', 'Usuario creado correctamente.');
         } catch (e: any) {
@@ -184,6 +193,20 @@ export default function UsersPage() {
             notify('ok', `Rol de ${user.username} actualizado.`);
         } catch (e: any) {
             notify('err', e?.data?.message || 'Error al actualizar rol');
+        }
+    };
+
+    const handleUpdateDefaultRoute = async (user: User, nextRoute: string) => {
+        const normalized = nextRoute || null;
+        if ((user.defaultRoute || null) === normalized) return;
+        try {
+            await updateUser({ id: user.id, data: { defaultRoute: normalized } }).unwrap();
+            if (currentUser?.id === user.id) {
+                dispatch(updateUserData({ defaultRoute: normalized }));
+            }
+            notify('ok', `Página de inicio de ${user.username} actualizada.`);
+        } catch (e: any) {
+            notify('err', e?.data?.message || 'Error al actualizar página de inicio');
         }
     };
 
@@ -249,6 +272,7 @@ export default function UsersPage() {
         'Rol',
         'Sectores Permitidos',
         'Depósitos Permitidos',
+        'Página de inicio',
         'Estado',
         '',
     ];
@@ -360,6 +384,50 @@ export default function UsersPage() {
                 )}
             </div>,
 
+            (() => {
+                const routeOptions = getAccessibleDefaultRoutes(uRole, uSectors);
+                const currentRoute = u.defaultRoute || '';
+                const hasCustomRoute = Boolean(currentRoute);
+                const hasCurrentInList = routeOptions.some((opt) => opt.path === currentRoute);
+
+                return (
+                    <select
+                        value={currentRoute}
+                        onChange={(e) => handleUpdateDefaultRoute(u, e.target.value)}
+                        title={getDefaultRouteLabel(u.defaultRoute)}
+                        style={{
+                            background: hasCustomRoute
+                                ? 'rgba(245, 158, 11, 0.08)'
+                                : 'var(--bg-primary, #0f1117)',
+                            border: hasCustomRoute
+                                ? '1px solid rgba(245, 158, 11, 0.35)'
+                                : '1px solid var(--border-color, #2a2d3e)',
+                            color: hasCustomRoute
+                                ? '#f59e0b'
+                                : 'var(--text-muted, #9ca3af)',
+                            borderRadius: '6px',
+                            padding: '5px 10px',
+                            fontSize: '12px',
+                            outline: 'none',
+                            fontWeight: hasCustomRoute ? 600 : 500,
+                            cursor: 'pointer',
+                            maxWidth: '220px',
+                            width: '100%',
+                        }}
+                    >
+                        <option value="">Automática (por defecto)</option>
+                        {hasCustomRoute && !hasCurrentInList && (
+                            <option value={currentRoute}>{currentRoute}</option>
+                        )}
+                        {routeOptions.map((opt) => (
+                            <option key={opt.path} value={opt.path}>
+                                {opt.label}
+                            </option>
+                        ))}
+                    </select>
+                );
+            })(),
+
             <Badge color={isActive ? '#10b981' : '#ef4444'}>
                 {isActive ? 'Activo' : 'Inactivo'}
             </Badge>,
@@ -424,6 +492,51 @@ export default function UsersPage() {
                         <option value="OPERARIO">OPERARIO</option>
                     </select>
                 </div>
+
+                {(() => {
+                    const routeOptions = getAccessibleDefaultRoutes(uRole, uSectors);
+                    const currentRoute = u.defaultRoute || '';
+                    const hasCustomRoute = Boolean(currentRoute);
+                    const hasCurrentInList = routeOptions.some((opt) => opt.path === currentRoute);
+
+                    return (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                            <span style={{ fontSize: '12px', color: 'var(--text-muted, #9ca3af)', flexShrink: 0 }}>
+                                Inicio
+                            </span>
+                            <select
+                                value={currentRoute}
+                                onChange={(e) => handleUpdateDefaultRoute(u, e.target.value)}
+                                style={{
+                                    background: hasCustomRoute
+                                        ? 'rgba(245, 158, 11, 0.08)'
+                                        : 'var(--bg-primary, #0f1117)',
+                                    border: hasCustomRoute
+                                        ? '1px solid rgba(245, 158, 11, 0.35)'
+                                        : '1px solid var(--border-color, #2a2d3e)',
+                                    color: hasCustomRoute
+                                        ? '#f59e0b'
+                                        : 'var(--text-muted, #9ca3af)',
+                                    borderRadius: '6px',
+                                    padding: '4px 8px',
+                                    fontSize: '12px',
+                                    fontWeight: hasCustomRoute ? 600 : 500,
+                                    maxWidth: '210px',
+                                }}
+                            >
+                                <option value="">Automática</option>
+                                {hasCustomRoute && !hasCurrentInList && (
+                                    <option value={currentRoute}>{currentRoute}</option>
+                                )}
+                                {routeOptions.map((opt) => (
+                                    <option key={opt.path} value={opt.path}>
+                                        {opt.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    );
+                })()}
 
                 {uRole !== 'ADMIN' && (
                     <>
@@ -716,6 +829,22 @@ export default function UsersPage() {
                                 { value: 'SUPERVISOR', label: 'SUPERVISOR' },
                                 { value: 'OPERARIO', label: 'OPERARIO' },
                                 { value: 'ADMIN', label: 'ADMIN (Acceso total)' },
+                            ]}
+                        />
+
+                        <Select
+                            label="Página de inicio tras el login"
+                            value={newUserForm.defaultRoute}
+                            onChange={(val) => setNewUserForm((p) => ({ ...p, defaultRoute: val }))}
+                            options={[
+                                { value: '', label: 'Automática (según rol y sector)' },
+                                ...getAccessibleDefaultRoutes(
+                                    newUserForm.role,
+                                    newUserForm.role === 'ADMIN' ? [] : newUserForm.sectors
+                                ).map((opt) => ({
+                                    value: opt.path,
+                                    label: opt.label,
+                                })),
                             ]}
                         />
 

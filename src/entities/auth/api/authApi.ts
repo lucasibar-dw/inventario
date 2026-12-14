@@ -9,6 +9,7 @@ export interface User {
     isActive: boolean;
     allowedDepotIds: string[];
     depots?: string[];
+    defaultRoute?: string | null;
 }
 
 export interface LoginResponse {

@@ -5,6 +5,7 @@ import { useLoginMutation } from '../../entities/auth/api/authApi';
 import { setCredentials, selectIsAuthenticated } from '../../entities/auth/model/authSlice';
 import { api } from '../../shared/api';
 import { Card, Btn, Input, Spinner } from '../../shared/ui';
+import { resolveUserHome } from '../../app/routes/defaultRoutes';
 
 const LoginPage: React.FC = () => {
     const [username, setUsername] = useState(() => localStorage.getItem('saved-username') || '');
@@ -21,17 +22,9 @@ const LoginPage: React.FC = () => {
     const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
     const isLight = currentTheme === 'light';
 
-    const getLandingPage = (role?: string) => {
-        const r = role?.toUpperCase();
-        if (r === 'COMPRAS') return '/dashboard';
-        if (r === 'ADMIN') return '/mantenimiento/dashboard';
-        if (r === 'OPERATOR' || r === 'SUPERVISOR') return '/deposito/dashboard';
-        return '/deposito/dashboard';
-    };
-
     useEffect(() => {
         if (isAuthenticated && user) {
-            navigate(getLandingPage(user.role));
+            navigate(resolveUserHome(user, 'login'));
         }
     }, [isAuthenticated, user, navigate]);
 
@@ -57,7 +50,7 @@ const LoginPage: React.FC = () => {
             }
             dispatch(api.util.resetApiState());
             dispatch(setCredentials({ user: userData.user, token: userData.access_token }));
-            navigate(getLandingPage(userData.user.role));
+            navigate(resolveUserHome(userData.user, 'login'));
         } catch (err: any) {
             console.error('Login failed', err);
             // Extraemos el mensaje del error de NestJS si existe
