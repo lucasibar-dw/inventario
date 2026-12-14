@@ -90,9 +90,10 @@ export function Card({ children, style, className, onClick }: {
     );
 }
 
-export function Btn({ children, onClick, variant = 'primary', small, disabled, style, title }: {
+export function Btn({ children, onClick, variant = 'primary', small, disabled, style, title, buttonRef, tabIndex, type = 'button' }: {
     children: React.ReactNode; onClick?: (e: React.MouseEvent) => void; variant?: 'primary' | 'secondary' | 'danger';
     small?: boolean; disabled?: boolean; style?: React.CSSProperties; title?: string;
+    buttonRef?: React.Ref<HTMLButtonElement>; tabIndex?: number; type?: 'button' | 'submit' | 'reset';
 }) {
     const colors = {
         primary: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
@@ -102,6 +103,9 @@ export function Btn({ children, onClick, variant = 'primary', small, disabled, s
     const textColor = { primary: '#fff', secondary: 'var(--text-muted, #9ca3af)', danger: '#f87171' };
     return (
         <button
+            ref={buttonRef}
+            type={type}
+            tabIndex={tabIndex}
             onClick={onClick} disabled={disabled} title={title}
             style={{
                 background: colors[variant], color: textColor[variant],
@@ -198,12 +202,13 @@ export function Select({ label, value, onChange, options, style, disabled }: {
     );
 }
 
-export function SearchSelect({ label, value, onChange, options, style, disabled, placeholder, onSelectNext, inputRef: externalInputRef }: {
+export function SearchSelect({ label, value, onChange, options, style, disabled, placeholder, onSelectNext, inputRef: externalInputRef, compact }: {
     label?: string; value: string; onChange: (v: string) => void;
     options: { value: string; label: string; searchText?: string }[]; style?: React.CSSProperties;
     disabled?: boolean; placeholder?: string;
     onSelectNext?: () => void;
     inputRef?: React.Ref<HTMLInputElement>;
+    compact?: boolean;
 }) {
     const [search, setSearch] = useState('');
     const [open, setOpen] = useState(false);
@@ -267,19 +272,33 @@ export function SearchSelect({ label, value, onChange, options, style, disabled,
             .replace(/[\u0300-\u036f]/g, '')
             .toLowerCase();
 
-    const searchTokens = normalizeSearch(search).trim().split(/\s+/).filter(Boolean);
+    const normalizedQuery = normalizeSearch(search).trim();
+    const searchTokens = normalizedQuery.split(/\s+/).filter(Boolean);
 
-    const filtered = options.filter(o => {
-        if (searchTokens.length === 0) return true;
-        if (o.value === '') return false;
-        if (o.value === '__CREATE__' || o.value === '__new__') return true;
-        const target = normalizeSearch(`${o.label} ${o.searchText || ''}`);
-        return searchTokens.every(token => target.includes(token));
-    });
+    const filtered = options
+        .filter(o => {
+            if (searchTokens.length === 0) return true;
+            if (o.value === '') return false;
+            if (o.value === '__CREATE__' || o.value === '__new__') return true;
+            const target = normalizeSearch(`${o.label} ${o.searchText || ''}`);
+            return searchTokens.every(token => target.includes(token));
+        })
+        .sort((a, b) => {
+            if (!normalizedQuery) return 0;
+            const aNorm = normalizeSearch(a.label).trim();
+            const bNorm = normalizeSearch(b.label).trim();
+            const aRank = aNorm === normalizedQuery ? 0 : aNorm.startsWith(normalizedQuery) ? 1 : 2;
+            const bRank = bNorm === normalizedQuery ? 0 : bNorm.startsWith(normalizedQuery) ? 1 : 2;
+            return aRank - bRank;
+        });
 
     useEffect(() => {
-        setHighlightedIndex(-1);
-    }, [search, open]);
+        if (open && normalizedQuery.length > 0 && filtered.length > 0) {
+            setHighlightedIndex(0);
+        } else {
+            setHighlightedIndex(-1);
+        }
+    }, [search, open, filtered.length]);
 
     useEffect(() => {
         if (open && highlightedIndex >= 0 && listRef.current) {
@@ -392,18 +411,18 @@ export function SearchSelect({ label, value, onChange, options, style, disabled,
                     placeholder={value ? selectedLabel : (placeholder || 'Buscar...')}
                     disabled={disabled}
                     style={{
-                        flex: 1, background: 'transparent', border: 'none', outline: 'none',
-                        color: 'var(--text-primary, #f3f4f6)', fontSize: '13px', padding: '8px 10px', boxSizing: 'border-box',
+                        flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none',
+                        color: 'var(--text-primary, #f3f4f6)', fontSize: compact ? '12px' : '13px', padding: compact ? '5px 7px' : '8px 10px', boxSizing: 'border-box',
                         cursor: disabled ? 'not-allowed' : 'text',
                     }}
                 />
                 {value && !open && !disabled && (
-                    <button type="button" onClick={handleClear} style={{
+                    <button type="button" tabIndex={-1} onClick={handleClear} style={{
                         background: 'none', border: 'none', color: 'var(--text-subtle, #6b7280)', cursor: 'pointer',
-                        padding: '0 8px', fontSize: '14px', lineHeight: 1, display: 'flex', alignItems: 'center'
+                        padding: compact ? '0 5px' : '0 8px', fontSize: compact ? '12px' : '14px', lineHeight: 1, display: 'flex', alignItems: 'center'
                     }}>✕</button>
                 )}
-                <span style={{ padding: '0 8px', color: 'var(--text-dimmed, #4b5563)', fontSize: '10px', pointerEvents: 'none' }}>▼</span>
+                <span style={{ padding: compact ? '0 6px' : '0 8px', color: 'var(--text-dimmed, #4b5563)', fontSize: '10px', pointerEvents: 'none' }}>▼</span>
             </div>
             {open && dropdownPos && createPortal(
                 <div
