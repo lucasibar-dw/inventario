@@ -164,6 +164,7 @@ const navGroups: NavGroup[] = [
                     { to: '/stock', label: 'Stock', icon: <Inventory2Outlined sx={ic} /> },
                     { to: '/movimientos', label: 'Movimientos', icon: <SwapHorizOutlined sx={ic} /> },
                     { to: '/movimientos-multiples', label: 'Movimientos Múltiples', icon: <MultipleStopOutlined sx={ic} /> },
+                    { to: '/movimientos-multiples-v2', label: 'Movimientos Múltiples V2', icon: <MultipleStopOutlined sx={ic} /> },
                     { to: '/remitos-entrada', label: 'Entrada de mercadería', icon: <CallReceivedOutlined sx={ic} /> },
                     { to: '/remitos-salida', label: 'Salida de mercadería', icon: <CallMadeOutlined sx={ic} /> },
                     { to: '/deposito/picking', label: 'Picking de Hilados', icon: <CategoryOutlined sx={ic} /> },
@@ -403,7 +404,7 @@ export default function Layout() {
 
         const sectorRoutes: Record<string, string[]> = {
             DEPOSITO: [
-                '/deposito/dashboard', '/deposito/centro-comando', '/deposito/tareas', '/deposito/programacion', '/stock', '/movimientos', '/movimientos-multiples', '/deposito/picking',
+                '/deposito/dashboard', '/deposito/centro-comando', '/deposito/tareas', '/deposito/programacion', '/stock', '/movimientos', '/movimientos-multiples', '/movimientos-multiples-v2', '/deposito/picking',
                 '/deposito/picking-produccion',
                 '/produccion/abastecimiento-hilado',
                 '/remitos-entrada', '/remitos-salida',

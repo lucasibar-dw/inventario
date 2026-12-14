@@ -20,6 +20,7 @@ const DepositoPage = lazy(() => import('../../pages/warehouse/DepositoPage'));
 const StockPage = lazy(() => import('../../pages/warehouse/StockPage'));
 const MovimientosPage = lazy(() => import('../../pages/warehouse/MovimientosPage'));
 const MovimientosMultiplesPage = lazy(() => import('../../pages/warehouse/MovimientosMultiplesPage'));
+const MovimientosMultiplesV2Page = lazy(() => import('../../pages/warehouse/MovimientosMultiplesV2Page'));
 const RemitosEntradaPage = lazy(() => import('../../pages/warehouse/RemitosEntradaPage'));
 const RemitosSalidaPage = lazy(() => import('../../pages/warehouse/RemitosSalidaPage'));
 const TareasDepositoPage = lazy(() => import('../../pages/warehouse/TareasDepositoPage'));
@@ -185,6 +186,7 @@ export const router = createBrowserRouter([
               { path: "stock", element: <LazyRoute element={StockPage} /> },
               { path: "movimientos", element: <LazyRoute element={MovimientosPage} /> },
               { path: "movimientos-multiples", element: <LazyRoute element={MovimientosMultiplesPage} /> },
+              { path: "movimientos-multiples-v2", element: <LazyRoute element={MovimientosMultiplesV2Page} /> },
               { path: "tasks", element: <Navigate to="/deposito/tareas" replace /> },
               { path: "deposito/materiales-estancados", element: <LazyRoute element={MaterialesEstancadosPage} /> },
               { path: "deposito/completitud-materiales", element: <LazyRoute element={MaterialesCompletitudPage} /> },
