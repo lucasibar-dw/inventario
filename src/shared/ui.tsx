@@ -90,7 +90,7 @@ export function Card({ children, style, className, onClick }: {
     );
 }
 
-export function Btn({ children, onClick, variant = 'primary', small, disabled, style, title, buttonRef, tabIndex, type = 'button' }: {
+export function Btn({ children, onClick, variant = 'primary', small, disabled, style, title, buttonRef, tabIndex, type }: {
     children: React.ReactNode; onClick?: (e: React.MouseEvent) => void; variant?: 'primary' | 'secondary' | 'danger';
     small?: boolean; disabled?: boolean; style?: React.CSSProperties; title?: string;
     buttonRef?: React.Ref<HTMLButtonElement>; tabIndex?: number; type?: 'button' | 'submit' | 'reset';

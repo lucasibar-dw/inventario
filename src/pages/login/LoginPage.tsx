@@ -65,38 +65,54 @@ const LoginPage: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: isLight ? 'radial-gradient(circle at top right, #e0e7ff 0%, #f0f2f5 100%)' : 'radial-gradient(circle at top right, var(--bg-tertiary, #1e1b4b) 0%, var(--bg-primary, #0f1117) 100%)',
+            background: isLight
+                ? 'radial-gradient(circle at top right, #fef3c7 0%, #f0f2f5 100%)'
+                : 'radial-gradient(circle at top right, rgba(245, 158, 11, 0.14) 0%, var(--bg-primary, #0f1117) 58%)',
             padding: '20px'
         }}>
-            <div style={{ width: '100%', maxWidth: '400px', animation: 'fadeIn 0.6s ease-out' }}>
-                <div style={{ textAlign: 'center', marginBottom: '32px' }}>
+            <div style={{ width: '100%', maxWidth: '400px', animation: 'fadeIn 0.45s ease-out' }}>
+                <div style={{ textAlign: 'center', marginBottom: '28px' }}>
                     <div style={{
-                        fontSize: '48px',
-                        marginBottom: '16px',
-                        background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
-                        WebkitBackgroundClip: 'text',
-                        WebkitTextFillColor: 'transparent',
-                        fontWeight: 900,
-                        letterSpacing: '-1px'
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '6px 14px',
+                        borderRadius: '999px',
+                        background: 'rgba(245, 158, 11, 0.12)',
+                        border: '1px solid rgba(245, 158, 11, 0.3)',
+                        color: '#f59e0b',
+                        fontSize: '11px',
+                        fontWeight: 800,
+                        letterSpacing: '0.12em',
+                        textTransform: 'uppercase',
+                        marginBottom: '12px',
                     }}>
-                        WMS
+                        Centro Operativo WMS
                     </div>
-                    <h1 style={{ color: isLight ? 'var(--border-strong, #1e293b)' : 'var(--text-primary, #f3f4f6)', fontSize: '24px', margin: 0, fontWeight: 700 }}>Inventario Pro</h1>
-                    <p style={{ color: isLight ? 'var(--text-muted, #64748b)' : 'var(--text-subtle, #6b7280)', fontSize: '14px', marginTop: '8px' }}>Ingresa tus credenciales para continuar</p>
+                    <h1 style={{ color: isLight ? 'var(--border-strong, #1e293b)' : 'var(--text-primary, #f3f4f6)', fontSize: '26px', margin: 0, fontWeight: 800, letterSpacing: '-0.4px' }}>Inventario Pro</h1>
+                    <p style={{ color: isLight ? 'var(--text-muted, #64748b)' : 'var(--text-muted, #9ca3af)', fontSize: '13px', marginTop: '6px', marginBottom: 0 }}>Ingresá tus credenciales para continuar</p>
                 </div>
 
-                <Card style={{ padding: '32px', border: isLight ? '1px solid var(--text-white-dynamic-muted, #e2e8f0)' : '1px solid rgba(99, 102, 241, 0.2)', boxShadow: isLight ? '0 20px 25px -5px rgba(0, 0, 0, 0.08)' : '0 20px 25px -5px rgba(0, 0, 0, 0.5)' }}>
-                    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+                <Card style={{
+                    padding: '28px',
+                    background: isLight ? '#ffffff' : 'rgba(255, 255, 255, 0.03)',
+                    border: isLight ? '1px solid #e2e8f0' : '1px solid rgba(255, 255, 255, 0.08)',
+                    borderTop: '2px solid #f59e0b',
+                    boxShadow: isLight ? '0 20px 25px -5px rgba(0, 0, 0, 0.08)' : '0 24px 48px rgba(0, 0, 0, 0.55)',
+                    backdropFilter: 'blur(12px)',
+                }}>
+                    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
 
                         {errorMsg && (
                             <div style={{
-                                background: 'rgba(239, 68, 68, 0.1)',
-                                border: '1px solid rgba(239, 68, 68, 0.2)',
+                                background: 'rgba(239, 68, 68, 0.12)',
+                                border: '1px solid rgba(239, 68, 68, 0.3)',
                                 color: '#f87171',
-                                padding: '12px',
+                                padding: '10px 12px',
                                 borderRadius: '8px',
                                 fontSize: '13px',
-                                textAlign: 'center'
+                                textAlign: 'center',
+                                fontWeight: 600,
                             }}>
                                 ⚠️ {errorMsg}
                             </div>
@@ -137,7 +153,7 @@ const LoginPage: React.FC = () => {
                                 style={{
                                     width: '16px',
                                     height: '16px',
-                                    accentColor: '#6366f1',
+                                    accentColor: '#f59e0b',
                                     cursor: 'pointer',
                                 }}
                             />
@@ -145,7 +161,15 @@ const LoginPage: React.FC = () => {
                         </label>
 
                         <Btn
-                            style={{ height: '44px', marginTop: '8px', fontSize: '15px' }}
+                            type="submit"
+                            style={{
+                                height: '44px',
+                                marginTop: '4px',
+                                fontSize: '14px',
+                                fontWeight: 800,
+                                background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                                color: '#000000',
+                            }}
                             disabled={isLoading}
                         >
                             {isLoading ? <Spinner /> : 'Iniciar Sesión'}

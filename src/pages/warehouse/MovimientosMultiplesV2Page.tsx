@@ -884,7 +884,9 @@ export default function MovimientosMultiplesV2Page() {
             {/* BLOQUE 1 (IZQUIERDA): FILTROS + STOCK AGRUPADO POR POSICIÓN */}
             <Card
                 style={{
-                    border: '1px solid rgba(99, 102, 241, 0.25)',
+                    background: 'rgba(255, 255, 255, 0.03)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    borderTop: '2px solid #f59e0b',
                     display: 'flex',
                     flexDirection: 'column',
                     minHeight: 0,
@@ -894,8 +896,8 @@ export default function MovimientosMultiplesV2Page() {
                 <div
                     style={{
                         padding: '7px 12px',
-                        borderBottom: '1px solid var(--border-color, #2a2d3e)',
-                        background: 'rgba(99, 102, 241, 0.06)',
+                        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                        background: 'rgba(245, 158, 11, 0.08)',
                         display: 'flex',
                         flexWrap: 'wrap',
                         justifyContent: 'space-between',
@@ -910,7 +912,7 @@ export default function MovimientosMultiplesV2Page() {
                             fontWeight: 800,
                             textTransform: 'uppercase',
                             letterSpacing: '0.07em',
-                            color: '#a5b4fc',
+                            color: '#f59e0b',
                             display: 'flex',
                             alignItems: 'center',
                             flexWrap: 'wrap',
@@ -920,8 +922,8 @@ export default function MovimientosMultiplesV2Page() {
                         <span>1.</span> Stock por posición
                         {!shouldSkipStock && (
                             <>
-                                <Badge color="#6366f1">{positionGroups.length} pos.</Badge>
-                                <Badge color="#4f46e5">{filteredStock.length} part.</Badge>
+                                <Badge color="#f59e0b">{positionGroups.length} pos.</Badge>
+                                <Badge color="#38bdf8">{filteredStock.length} part.</Badge>
                             </>
                         )}
                     </div>
@@ -1079,7 +1081,8 @@ export default function MovimientosMultiplesV2Page() {
                                         <div
                                             style={{
                                                 padding: '5px 10px',
-                                                background: 'rgba(99, 102, 241, 0.08)',
+                                                background: 'rgba(255, 255, 255, 0.03)',
+                                                borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
                                                 display: 'flex',
                                                 flexWrap: 'wrap',
                                                 alignItems: 'center',
@@ -1106,7 +1109,7 @@ export default function MovimientosMultiplesV2Page() {
                                                 <span style={{ fontSize: '11px', color: '#9ca3af', width: '12px' }}>
                                                     {isCollapsed ? '▸' : '▾'}
                                                 </span>
-                                                <Badge color="#6366f1">{group.posicionCodigo}</Badge>
+                                                <Badge color="#38bdf8">{group.posicionCodigo}</Badge>
                                                 {!originDepotId && (
                                                     <span style={{ fontSize: '11px', color: '#9ca3af' }}>
                                                         {group.depositoNombre}
@@ -1118,7 +1121,7 @@ export default function MovimientosMultiplesV2Page() {
                                                 <span style={{ fontSize: '11px', color: '#9ca3af' }}>
                                                     · <strong style={{ color: '#f3f4f6' }}>{group.totalRemP.toFixed(1)} kg</strong>
                                                     {group.totalRemS > 0 && (
-                                                        <> / <strong style={{ color: '#a5b4fc' }}>{group.totalRemS}u</strong></>
+                                                        <> / <strong style={{ color: '#38bdf8' }}>{group.totalRemS}u</strong></>
                                                     )}
                                                 </span>
                                             </div>
@@ -1175,7 +1178,12 @@ export default function MovimientosMultiplesV2Page() {
                                                         }}
                                                         onClick={() => handleMoveWholePosition(group)}
                                                         disabled={!palletDestPosId && !canUseQuickDestForPallet}
-                                                        style={{ padding: '4px 8px' }}
+                                                        style={{
+                                                            padding: '4px 8px',
+                                                            background: 'rgba(56, 189, 248, 0.16)',
+                                                            border: '1px solid rgba(56, 189, 248, 0.38)',
+                                                            color: '#38bdf8',
+                                                        }}
                                                     >
                                                         + Pallet
                                                     </Btn>
@@ -1257,7 +1265,7 @@ export default function MovimientosMultiplesV2Page() {
                                                                 </span>
                                                                 <span
                                                                     style={{
-                                                                        color: '#a5b4fc',
+                                                                        color: '#f59e0b',
                                                                         fontWeight: 700,
                                                                         fontSize: '11px',
                                                                         flexShrink: 0,
@@ -1268,7 +1276,7 @@ export default function MovimientosMultiplesV2Page() {
                                                                 {supName && (
                                                                     <span
                                                                         style={{
-                                                                            color: '#fbbf24',
+                                                                            color: '#9ca3af',
                                                                             fontSize: '11px',
                                                                             fontWeight: 600,
                                                                             flexShrink: 0,
@@ -1291,12 +1299,12 @@ export default function MovimientosMultiplesV2Page() {
                                                                     fontSize: '11px',
                                                                 }}
                                                             >
-                                                                <strong style={{ color: used && used.qtyP > 0 ? '#fbbf24' : '#f3f4f6' }}>
+                                                                <strong style={{ color: used && used.qtyP > 0 ? '#f59e0b' : '#f3f4f6' }}>
                                                                     {remP.toFixed(1)}
                                                                 </strong>
                                                                 <span style={{ opacity: 0.6 }}> {item.unidadPrincipal || 'kg'}</span>
                                                                 {maxS > 0 && (
-                                                                    <span style={{ color: '#a5b4fc', fontWeight: 600 }}> · {remS}u</span>
+                                                                    <span style={{ color: '#38bdf8', fontWeight: 600 }}> · {remS}u</span>
                                                                 )}
                                                             </div>
 
@@ -1403,7 +1411,12 @@ export default function MovimientosMultiplesV2Page() {
                                                                                 rowAddBtnRefs.current[key] = el;
                                                                             }}
                                                                             onClick={() => handleAddSingleRow(entry)}
-                                                                            style={{ padding: '4px 9px' }}
+                                                                            style={{
+                                                                                padding: '4px 9px',
+                                                                                background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                                                                                color: '#000000',
+                                                                                fontWeight: 800,
+                                                                            }}
                                                                             title="Agregar a la cola (Enter)"
                                                                         >
                                                                             +
@@ -1427,7 +1440,9 @@ export default function MovimientosMultiplesV2Page() {
             {/* BLOQUE 2 (DERECHA): COLA DE MOVIMIENTOS A CONFIRMAR */}
             <Card
                 style={{
-                    border: '1px solid rgba(52, 211, 153, 0.28)',
+                    background: 'rgba(255, 255, 255, 0.03)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    borderTop: '2px solid #10b981',
                     display: 'flex',
                     flexDirection: 'column',
                     minHeight: 0,
@@ -1557,7 +1572,7 @@ export default function MovimientosMultiplesV2Page() {
                                             <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-subtle, #6b7280)', textAlign: 'center' }}>
                                                 {idx + 1}
                                             </span>
-                                            <Badge color="#6366f1">{row.posicionCodigoOrigen}</Badge>
+                                            <Badge color="#38bdf8">{row.posicionCodigoOrigen}</Badge>
                                             <span style={{ fontSize: '11px', color: '#6b7280', textAlign: 'center' }}>→</span>
                                             <SearchSelect
                                                 compact
@@ -1622,9 +1637,9 @@ export default function MovimientosMultiplesV2Page() {
                                                 <span style={{ color: 'var(--text-primary, #e5e7eb)', fontWeight: 600 }}>
                                                     {row.descripcion}
                                                 </span>{' '}
-                                                <span style={{ color: '#818cf8' }}>#{row.lotNumber}</span>
+                                                <span style={{ color: '#f59e0b', fontWeight: 700 }}>#{row.lotNumber}</span>
                                                 {row.proveedor && (
-                                                    <span style={{ color: '#fbbf24' }}> · {row.proveedor}</span>
+                                                    <span style={{ color: '#9ca3af' }}> · {row.proveedor}</span>
                                                 )}
                                             </div>
                                             {availableDepots.length > 1 && (
@@ -1686,9 +1701,9 @@ export default function MovimientosMultiplesV2Page() {
                                     <strong style={{ color: 'var(--text-primary, #f3f4f6)' }}>{queue.length}</strong> mov.
                                 </span>
                                 <span>
-                                    Total: <strong style={{ color: '#34d399' }}>{totalPrincipal.toFixed(2)} kg</strong>
+                                    Total: <strong style={{ color: '#10b981' }}>{totalPrincipal.toFixed(2)} kg</strong>
                                     {totalSecundaria > 0 && (
-                                        <> · <strong style={{ color: '#a5b4fc' }}>{totalSecundaria} u</strong></>
+                                        <> · <strong style={{ color: '#38bdf8' }}>{totalSecundaria} u</strong></>
                                     )}
                                 </span>
                             </>
@@ -1700,7 +1715,12 @@ export default function MovimientosMultiplesV2Page() {
                     <Btn
                         onClick={() => canSubmit && setConfirmModalOpen(true)}
                         disabled={!canSubmit}
-                        style={{ width: '100%' }}
+                        style={{
+                            width: '100%',
+                            background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                            color: '#000000',
+                            fontWeight: 800,
+                        }}
                     >
                         {isSubmitting
                             ? 'Confirmando movimientos...'
@@ -1733,18 +1753,19 @@ export default function MovimientosMultiplesV2Page() {
                             maxHeight: '82vh',
                             display: 'flex',
                             flexDirection: 'column',
-                            background: 'var(--bg-secondary, #1a1d2e)',
-                            border: '1px solid rgba(52, 211, 153, 0.45)',
+                            background: 'var(--bg-primary, #0f1117)',
+                            border: '1px solid rgba(255, 255, 255, 0.14)',
+                            borderTop: '2px solid #f59e0b',
                             borderRadius: '14px',
-                            boxShadow: '0 20px 50px rgba(0, 0, 0, 0.75)',
+                            boxShadow: '0 24px 56px rgba(0, 0, 0, 0.8)',
                             overflow: 'hidden',
                         }}
                     >
                         <div
                             style={{
                                 padding: '14px 18px',
-                                borderBottom: '1px solid var(--border-color, #2a2d3e)',
-                                background: 'rgba(52, 211, 153, 0.08)',
+                                borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+                                background: 'rgba(245, 158, 11, 0.08)',
                                 display: 'flex',
                                 justifyContent: 'space-between',
                                 alignItems: 'center',
@@ -1756,9 +1777,9 @@ export default function MovimientosMultiplesV2Page() {
                                 </div>
                                 <div style={{ fontSize: '12px', color: 'var(--text-muted, #9ca3af)', marginTop: '2px' }}>
                                     Fecha: <strong>{fecha}</strong> · {queue.length} {queue.length === 1 ? 'movimiento' : 'movimientos'} ·{' '}
-                                    <strong style={{ color: '#34d399' }}>{totalPrincipal.toFixed(2)} kg</strong>
+                                    <strong style={{ color: '#10b981' }}>{totalPrincipal.toFixed(2)} kg</strong>
                                     {totalSecundaria > 0 && (
-                                        <> · <strong style={{ color: '#a5b4fc' }}>{totalSecundaria} u</strong></>
+                                        <> · <strong style={{ color: '#38bdf8' }}>{totalSecundaria} u</strong></>
                                     )}
                                 </div>
                             </div>
@@ -1775,24 +1796,25 @@ export default function MovimientosMultiplesV2Page() {
                                         gap: '8px',
                                         padding: '6px 10px',
                                         borderRadius: '8px',
-                                        background: 'rgba(0, 0, 0, 0.2)',
+                                        background: 'rgba(255, 255, 255, 0.03)',
+                                        border: '1px solid rgba(255, 255, 255, 0.06)',
                                         fontSize: '12px',
                                     }}
                                 >
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, overflow: 'hidden' }}>
                                         <span style={{ color: '#6b7280', fontWeight: 700 }}>{idx + 1}.</span>
-                                        <Badge color="#6366f1">{row.posicionCodigoOrigen}</Badge>
+                                        <Badge color="#38bdf8">{row.posicionCodigoOrigen}</Badge>
                                         <span style={{ color: '#9ca3af' }}>→</span>
                                         <Badge color="#10b981">{getPosCodeById(row.depositoIdDestino, row.posicionIdDestino)}</Badge>
                                         <span style={{ color: '#f3f4f6', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                             {row.descripcion}
                                         </span>
-                                        <span style={{ color: '#a5b4fc', flexShrink: 0 }}>#{row.lotNumber}</span>
+                                        <span style={{ color: '#f59e0b', fontWeight: 700, flexShrink: 0 }}>#{row.lotNumber}</span>
                                     </div>
-                                    <div style={{ whiteSpace: 'nowrap', fontWeight: 700, color: '#34d399', flexShrink: 0 }}>
+                                    <div style={{ whiteSpace: 'nowrap', fontWeight: 700, color: '#10b981', flexShrink: 0 }}>
                                         {parseNum(row.qtyPrincipal).toFixed(2)} {row.unidadPrincipal}
                                         {row.qtySecundaria.trim() !== '' && (
-                                            <span style={{ color: '#a5b4fc', fontWeight: 600 }}> ({row.qtySecundaria}u)</span>
+                                            <span style={{ color: '#38bdf8', fontWeight: 600 }}> ({row.qtySecundaria}u)</span>
                                         )}
                                     </div>
                                 </div>
@@ -1802,11 +1824,11 @@ export default function MovimientosMultiplesV2Page() {
                         <div
                             style={{
                                 padding: '12px 18px',
-                                borderTop: '1px solid var(--border-color, #2a2d3e)',
+                                borderTop: '1px solid rgba(255, 255, 255, 0.08)',
                                 display: 'flex',
                                 justifyContent: 'flex-end',
                                 gap: '10px',
-                                background: 'rgba(0, 0, 0, 0.14)',
+                                background: 'rgba(0, 0, 0, 0.2)',
                             }}
                         >
                             <Btn
@@ -1820,6 +1842,11 @@ export default function MovimientosMultiplesV2Page() {
                                 buttonRef={confirmModalBtnRef}
                                 disabled={isSubmitting}
                                 onClick={handleConfirmAll}
+                                style={{
+                                    background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                                    color: '#000000',
+                                    fontWeight: 800,
+                                }}
                             >
                                 {isSubmitting ? 'Ejecutando...' : 'Confirmar y mover stock (Enter)'}
                             </Btn>
@@ -1837,7 +1864,7 @@ const kbdStyle: CSSProperties = {
     fontSize: '10px',
     fontWeight: 700,
     borderRadius: '4px',
-    background: 'rgba(255, 255, 255, 0.08)',
-    border: '1px solid rgba(255, 255, 255, 0.16)',
-    color: '#e5e7eb',
+    background: 'rgba(245, 158, 11, 0.12)',
+    border: '1px solid rgba(245, 158, 11, 0.3)',
+    color: '#f59e0b',
 };
