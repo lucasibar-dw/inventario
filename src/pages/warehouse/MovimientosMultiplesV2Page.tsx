@@ -124,6 +124,8 @@ export default function MovimientosMultiplesV2Page() {
     // Refs para navegación 100% teclado
     const searchInputRef = useRef<HTMLInputElement | null>(null);
     const rowQtySecRefs = useRef<Record<string, HTMLInputElement | null>>({});
+    const rowQtyPrinRefs = useRef<Record<string, HTMLInputElement | null>>({});
+    const rowDestRefs = useRef<Record<string, HTMLInputElement | null>>({});
     const rowAddBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
     const palletAddBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
     const confirmModalBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -747,10 +749,25 @@ export default function MovimientosMultiplesV2Page() {
         return pos?.codigo || '—';
     };
 
-    const handleInlineKeyDown = (e: KeyboardEvent<HTMLInputElement>, entry: any) => {
+    const handleQtySecKeyDown = (e: KeyboardEvent<HTMLInputElement>, key: string) => {
         if (e.key === 'Enter') {
             e.preventDefault();
-            handleAddSingleRow(entry);
+            const prinInput = rowQtyPrinRefs.current[key];
+            if (prinInput) {
+                prinInput.focus();
+                prinInput.select();
+            }
+        }
+    };
+
+    const handleQtyPrinKeyDown = (e: KeyboardEvent<HTMLInputElement>, key: string, hasDest: boolean) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            if (hasDest) {
+                rowAddBtnRefs.current[key]?.focus();
+            } else {
+                rowDestRefs.current[key]?.focus();
+            }
         }
     };
 
@@ -1300,7 +1317,7 @@ export default function MovimientosMultiplesV2Page() {
                                                                                 qtyPrin: autoP || draft.qtyPrin,
                                                                             });
                                                                         }}
-                                                                        onKeyDown={e => handleInlineKeyDown(e, entry)}
+                                                                        onKeyDown={e => handleQtySecKeyDown(e, key)}
                                                                         placeholder={item.unidadSecundaria || 'Un.'}
                                                                     />
                                                                 ) : (
@@ -1314,9 +1331,12 @@ export default function MovimientosMultiplesV2Page() {
                                                                     <Input
                                                                         type="number"
                                                                         value={draft.qtyPrin}
+                                                                        inputRef={el => {
+                                                                            rowQtyPrinRefs.current[key] = el;
+                                                                        }}
                                                                         inputProps={{ style: compactInputStyle }}
                                                                         onChange={val => updateRowDraft(key, { qtyPrin: val })}
-                                                                        onKeyDown={e => handleInlineKeyDown(e, entry)}
+                                                                        onKeyDown={e => handleQtyPrinKeyDown(e, key, Boolean(destPosId))}
                                                                         placeholder={String(remP)}
                                                                     />
                                                                 ) : (
@@ -1330,6 +1350,9 @@ export default function MovimientosMultiplesV2Page() {
                                                                     <SearchSelect
                                                                         compact
                                                                         value={destPosId}
+                                                                        inputRef={el => {
+                                                                            rowDestRefs.current[key] = el;
+                                                                        }}
                                                                         onChange={val =>
                                                                             updateRowDraft(key, {
                                                                                 destDepotId,
