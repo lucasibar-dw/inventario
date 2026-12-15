@@ -1038,6 +1038,7 @@ export default function ChequeoInventarioPage() {
                                     onTag={handleTagItem}
                                     onPrev={() => setCurrentIdx((idx) => Math.max(0, idx - 1))}
                                     onNext={() => setCurrentIdx((idx) => Math.min(sortedItems.length - 1, idx + 1))}
+                                    onFinishLast={openFinishDialog}
                                     hasPrev={currentIdx > 0}
                                     hasNext={currentIdx < sortedItems.length - 1}
                                     posIndex={currentIdx + 1}

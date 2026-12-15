@@ -21,7 +21,8 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import CommentOutlinedIcon from '@mui/icons-material/CommentOutlined';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
-import SaveIcon from '@mui/icons-material/Save';
+import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined';
+import CloseIcon from '@mui/icons-material/Close';
 import { matchesSearch } from '../../../../shared/utils/search';
 import type { InventoryCheckDiscrepancy } from '../api/inventory-check.api';
 import {
@@ -52,6 +53,7 @@ interface Props {
     onTag: (payload: TagSubmitPayload) => Promise<boolean>;
     onPrev: () => void;
     onNext: () => void;
+    onFinishLast: () => void;
     hasPrev: boolean;
     hasNext: boolean;
     posIndex: number;
@@ -66,6 +68,7 @@ export function PositionCheckCard({
     onTag,
     onPrev,
     onNext,
+    onFinishLast,
     hasPrev,
     hasNext,
     posIndex,
@@ -85,7 +88,7 @@ export function PositionCheckCard({
     const [selectedObs, setSelectedObs] = useState<string>('');
     const [notaLibre, setNotaLibre] = useState('');
     const [formError, setFormError] = useState<string | null>(null);
-    const [showCorrectObs, setShowCorrectObs] = useState(false);
+    const [pendingResetToOk, setPendingResetToOk] = useState(false);
 
     const touchStartX = useRef<number | null>(null);
 
@@ -94,7 +97,7 @@ export function PositionCheckCard({
         const d: InventoryCheckDiscrepancy | null = item?.discrepancyData || null;
         setSelectedStockIdx(d?.stockIndex ?? 0);
         setExpanded(null);
-        setShowCorrectObs(false);
+        setPendingResetToOk(false);
         setDeltaCajas(d?.deltaSecundaria != null ? String(d.deltaSecundaria) : '');
         setDeltaKg(d?.deltaPrincipal != null ? String(d.deltaPrincipal) : '');
         setMoveAll(true);
@@ -135,24 +138,27 @@ export function PositionCheckCard({
         }
     };
 
-    const handleSelectAction = async (tag: CheckTag) => {
+    const advanceNow = () => {
+        if (hasNext) onNext();
+        else onFinishLast();
+    };
+
+    const handleSelectAction = (tag: CheckTag) => {
         setFormError(null);
         if (tag === 'CORRECTO') {
-            if (showCorrectObs) {
-                setExpanded('CORRECTO');
-                return;
-            }
-            const ok = await onTag({
-                tag: 'CORRECTO',
-                observacion: item?.tag === 'CORRECTO' ? item.observacion || null : null,
-                notaLibre: item?.tag === 'CORRECTO' ? item.notaLibre || null : null,
-                discrepancyData: null,
-            });
-            if (ok && hasNext) onNext();
+            setExpanded(null);
+            setPendingResetToOk(true);
+            return;
+        }
+
+        // Toggle off if clicking the already expanded tag
+        if (expanded === tag) {
+            setExpanded(null);
             return;
         }
 
         // Preserve existing values if re-opening the same tag, otherwise initialize cleanly
+        setPendingResetToOk(false);
         const isSameTag = currentTag === tag;
         const d: InventoryCheckDiscrepancy | null = item?.discrepancyData || null;
         setExpanded(tag);
@@ -173,9 +179,30 @@ export function PositionCheckCard({
         setPosSearch('');
     };
 
-    const handleConfirm = async () => {
-        if (!expanded || saving) return;
+    const handlePrimaryNext = async () => {
+        if (saving) return;
         setFormError(null);
+
+        // Si no abrió ningún cambio:
+        // - Si estaba PENDIENTE o eligió volver a CORRECTO -> guarda CORRECTO y avanza
+        // - Si ya tenía un estado guardado y no lo tocó -> solo avanza sin pisarlo
+        if (!expanded) {
+            if (currentTag === 'PENDIENTE' || pendingResetToOk) {
+                const ok = await onTag({
+                    tag: 'CORRECTO',
+                    observacion: null,
+                    notaLibre: null,
+                    discrepancyData: null,
+                });
+                if (ok) {
+                    setPendingResetToOk(false);
+                    advanceNow();
+                }
+                return;
+            }
+            advanceNow();
+            return;
+        }
 
         if (expanded === 'CORRECTO') {
             const ok = await onTag({
@@ -186,8 +213,7 @@ export function PositionCheckCard({
             });
             if (ok) {
                 setExpanded(null);
-                setShowCorrectObs(false);
-                if (hasNext) onNext();
+                advanceNow();
             }
             return;
         }
@@ -207,7 +233,7 @@ export function PositionCheckCard({
                 });
                 if (ok) {
                     setExpanded(null);
-                    if (hasNext) onNext();
+                    advanceNow();
                 }
                 return;
             }
@@ -287,7 +313,7 @@ export function PositionCheckCard({
             });
             if (ok) {
                 setExpanded(null);
-                if (hasNext) onNext();
+                advanceNow();
             }
             return;
         }
@@ -353,7 +379,7 @@ export function PositionCheckCard({
             });
             if (ok) {
                 setExpanded(null);
-                if (hasNext) onNext();
+                advanceNow();
             }
             return;
         }
@@ -390,7 +416,7 @@ export function PositionCheckCard({
             });
             if (ok) {
                 setExpanded(null);
-                if (hasNext) onNext();
+                advanceNow();
             }
             return;
         }
@@ -417,7 +443,7 @@ export function PositionCheckCard({
         });
         if (ok) {
             setExpanded(null);
-            if (hasNext) onNext();
+            advanceNow();
         }
     };
 
@@ -665,15 +691,15 @@ export function PositionCheckCard({
                         variant="caption"
                         sx={{ color: invTokens.textMuted, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.6px' }}
                     >
-                        Resultado del chequeo
+                        ¿Encontraste alguna diferencia? (Si está bien, tocá Siguiente)
                     </Typography>
                     <Button
                         size="small"
                         variant="text"
                         startIcon={<CommentOutlinedIcon sx={{ fontSize: 16 }} />}
                         onClick={() => {
-                            setShowCorrectObs(true);
-                            setExpanded('CORRECTO');
+                            setPendingResetToOk(false);
+                            setExpanded(expanded === 'CORRECTO' ? null : 'CORRECTO');
                             setSelectedObs(item?.observacion || '');
                             setNotaLibre(item?.notaLibre || '');
                         }}
@@ -685,7 +711,7 @@ export function PositionCheckCard({
                             py: 0.25,
                         }}
                     >
-                        Correcto con observación
+                        Agregar observación (OK)
                     </Button>
                 </Box>
 
@@ -698,7 +724,7 @@ export function PositionCheckCard({
                 >
                     {actionButtons.map(({ tag, label, icon, disabled }) => {
                         const meta = TAG_META[tag];
-                        const isActive = currentTag === tag;
+                        const isActive = pendingResetToOk ? tag === 'CORRECTO' : (!expanded && currentTag === tag);
                         const isExp = expanded === tag;
                         return (
                             <Button
@@ -763,6 +789,19 @@ export function PositionCheckCard({
                                     </span>
                                 )}
                             </Typography>
+                            <Button
+                                size="small"
+                                variant="text"
+                                startIcon={<CloseIcon sx={{ fontSize: 15 }} />}
+                                disabled={saving}
+                                onClick={() => {
+                                    setExpanded(null);
+                                    setFormError(null);
+                                }}
+                                sx={{ color: invTokens.textMuted, fontSize: '0.73rem', textTransform: 'none', py: 0.2 }}
+                            >
+                                Descartar
+                            </Button>
                         </Box>
 
                         {formError && (
@@ -979,45 +1018,14 @@ export function PositionCheckCard({
                             sx={invFieldSx}
                         />
 
-                        <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
-                            <Button
-                                variant="outlined"
-                                size="small"
-                                disabled={saving}
-                                onClick={() => {
-                                    setExpanded(null);
-                                    setShowCorrectObs(false);
-                                    setFormError(null);
-                                }}
-                                sx={{ borderColor: invTokens.borderStrong, color: invTokens.textMuted, textTransform: 'none', borderRadius: 2 }}
-                            >
-                                Cancelar
-                            </Button>
-                            <Button
-                                variant="contained"
-                                size="small"
-                                disableElevation
-                                disabled={saving}
-                                startIcon={saving ? <CircularProgress size={14} color="inherit" /> : <SaveIcon />}
-                                onClick={handleConfirm}
-                                sx={{
-                                    bgcolor: invTokens.accent,
-                                    color: invTokens.accentTextOnFill,
-                                    fontWeight: 800,
-                                    textTransform: 'none',
-                                    borderRadius: 2,
-                                    px: 2.5,
-                                    '&:hover': { bgcolor: invTokens.accentHover },
-                                }}
-                            >
-                                {saving ? 'Guardando...' : 'Guardar y seguir'}
-                            </Button>
-                        </Box>
+                        <Typography variant="caption" sx={{ color: invTokens.textMuted }}>
+                            Al tocar <strong style={{ color: invTokens.accent }}>{hasNext ? 'Siguiente' : 'Finalizar'}</strong> abajo, este cambio se guarda automáticamente.
+                        </Typography>
                     </Box>
                 )}
             </Box>
 
-            {/* Footer de navegación */}
+            {/* Footer de navegación: un solo botón Siguiente que guarda si hay cambio o marca OK si estaba pendiente */}
             <Box
                 sx={{
                     px: 2,
@@ -1026,25 +1034,45 @@ export function PositionCheckCard({
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    gap: 1,
                     bgcolor: 'rgba(255,255,255,0.015)',
                 }}
             >
-                <Button
-                    size="small"
-                    variant="outlined"
-                    disabled={!hasPrev || saving}
-                    startIcon={<ArrowBackIcon />}
-                    onClick={onPrev}
-                    sx={{
-                        borderColor: invTokens.borderStrong,
-                        color: invTokens.text,
-                        fontWeight: 700,
-                        textTransform: 'none',
-                        borderRadius: 2,
-                    }}
-                >
-                    Anterior
-                </Button>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                    <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={!hasPrev || saving}
+                        startIcon={<ArrowBackIcon />}
+                        onClick={onPrev}
+                        sx={{
+                            borderColor: invTokens.borderStrong,
+                            color: invTokens.text,
+                            fontWeight: 700,
+                            textTransform: 'none',
+                            borderRadius: 2,
+                        }}
+                    >
+                        Anterior
+                    </Button>
+                    {hasNext && currentTag === 'PENDIENTE' && !expanded && (
+                        <Button
+                            size="small"
+                            variant="text"
+                            disabled={saving}
+                            onClick={onNext}
+                            sx={{
+                                color: invTokens.textMuted,
+                                fontSize: '0.73rem',
+                                textTransform: 'none',
+                                minWidth: 'auto',
+                                px: 1,
+                            }}
+                        >
+                            Omitir
+                        </Button>
+                    )}
+                </Box>
 
                 <Typography variant="caption" sx={{ color: invTokens.textMuted, fontWeight: 700 }}>
                     {posIndex} / {posTotal}
@@ -1054,19 +1082,28 @@ export function PositionCheckCard({
                     size="small"
                     variant="contained"
                     disableElevation
-                    disabled={!hasNext || saving}
-                    endIcon={<ArrowForwardIcon />}
-                    onClick={onNext}
+                    disabled={saving}
+                    endIcon={
+                        saving ? (
+                            <CircularProgress size={14} color="inherit" />
+                        ) : hasNext ? (
+                            <ArrowForwardIcon />
+                        ) : (
+                            <FlagOutlinedIcon />
+                        )
+                    }
+                    onClick={handlePrimaryNext}
                     sx={{
-                        bgcolor: invTokens.accent,
-                        color: invTokens.accentTextOnFill,
+                        bgcolor: hasNext ? invTokens.accent : invTokens.success,
+                        color: '#000',
                         fontWeight: 800,
                         textTransform: 'none',
                         borderRadius: 2,
-                        '&:hover': { bgcolor: invTokens.accentHover },
+                        px: 2.25,
+                        '&:hover': { bgcolor: hasNext ? invTokens.accentHover : '#059669' },
                     }}
                 >
-                    Siguiente
+                    {saving ? 'Guardando...' : hasNext ? 'Siguiente' : 'Finalizar'}
                 </Button>
             </Box>
         </Paper>
