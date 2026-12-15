@@ -62,6 +62,8 @@ export const inventoryCheckApi = api.injectEndpoints({
             categoryId?: string;
             supplierId?: string;
             itemId?: string;
+            titulo?: string;
+            observaciones?: string;
             forceClosePrevious?: boolean;
         }>({
             query: (body) => ({ url: 'inventory-checks', method: 'POST', body }),
@@ -84,9 +86,18 @@ export const inventoryCheckApi = api.injectEndpoints({
             }),
             invalidatesTags: (_result, _error, { checkId }) => [{ type: 'InventoryChecks', id: checkId }],
         }),
-        completeCheck: builder.mutation<any, string>({
-            query: (id) => ({ url: `inventory-checks/${id}/complete`, method: 'PATCH' }),
-            invalidatesTags: (_result, _error, id) => [{ type: 'InventoryChecks', id }, 'InventoryChecks'],
+        completeCheck: builder.mutation<any, string | { id: string; titulo?: string | null; observaciones?: string | null }>({
+            query: (arg) => {
+                if (typeof arg === 'string') {
+                    return { url: `inventory-checks/${arg}/complete`, method: 'PATCH' };
+                }
+                const { id, ...body } = arg;
+                return { url: `inventory-checks/${id}/complete`, method: 'PATCH', body };
+            },
+            invalidatesTags: (_result, _error, arg) => {
+                const id = typeof arg === 'string' ? arg : arg.id;
+                return [{ type: 'InventoryChecks', id }, 'InventoryChecks'];
+            },
         }),
         applyCheckChanges: builder.mutation<{
             appliedCount: number;
