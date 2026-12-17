@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
     ResponsiveContainer,
     ComposedChart,
@@ -112,8 +112,8 @@ export default function DisponibilidadPage() {
     const [activeTab, setActiveTab] = useState<'historico' | 'proyectado'>('historico');
     const [startDate, setStartDate] = useState<string>(() => addDays(today, -6));
     const [endDate, setEndDate] = useState<string>(today);
-    const [plantId, setPlantId] = useState<string>('ALL');
-    const [typeId, setTypeId] = useState<string>('ALL');
+    const [plantId, setPlantId] = useState<string>('');
+    const [typeId, setTypeId] = useState<string>('');
     const [selectedMachineId, setSelectedMachineId] = useState<string>('ALL');
 
     const [machineSearch, setMachineSearch] = useState<string>('');
@@ -124,6 +124,26 @@ export default function DisponibilidadPage() {
     const { data: plants = [] } = useGetPlantsQuery();
     const { data: machineTypes = [] } = useGetMachineTypesQuery();
 
+    useEffect(() => {
+        if (plants.length > 0 && !plantId) {
+            const derWill = plants.find(
+                (p: any) => p.name.toLowerCase().includes('der will') || p.name.toLowerCase().includes('derwill')
+            );
+            setPlantId(derWill?.id || plants[0].id);
+        }
+    }, [plants, plantId]);
+
+    useEffect(() => {
+        if (machineTypes.length > 0 && !typeId) {
+            const tejeduria =
+                machineTypes.find((t: any) => t.name.trim().toLowerCase() === 'tejeduría' || t.name.trim().toLowerCase() === 'tejeduria') ||
+                machineTypes.find((t: any) => t.category === 'TEJEDURIA' || t.name.toLowerCase().includes('tejedur'));
+            setTypeId(tejeduria?.id || machineTypes[0].id);
+        }
+    }, [machineTypes, typeId]);
+
+    const filtersReady = Boolean(plantId && typeId && startDate && endDate && startDate <= endDate);
+
     const { data, isLoading, isFetching, refetch } = useGetDisponibilidadHistoricaQuery(
         {
             startDate,
@@ -132,13 +152,13 @@ export default function DisponibilidadPage() {
             typeId,
             machineId: selectedMachineId,
         },
-        { skip: activeTab !== 'historico' || !startDate || !endDate || startDate > endDate }
+        { skip: activeTab !== 'historico' || !filtersReady }
     );
 
     // Query sin machineId para poblar el selector de máquinas cuando hay una máquina elegida
     const { data: sectorData } = useGetDisponibilidadHistoricaQuery(
         { startDate, endDate, plantId, typeId, machineId: 'ALL' },
-        { skip: activeTab !== 'historico' || selectedMachineId === 'ALL' || !startDate || !endDate || startDate > endDate }
+        { skip: activeTab !== 'historico' || selectedMachineId === 'ALL' || !filtersReady }
     );
 
     const machineOptionsSource = selectedMachineId === 'ALL'
@@ -206,11 +226,18 @@ export default function DisponibilidadPage() {
         }
         const total = summary.calendarMs;
         const uptimePct = Math.round((summary.actualUptimeMs / total) * 1000) / 10;
-        const failuresNetMs = Math.max(0, summary.downtimeFailuresMs - summary.overlapMs);
-        const failuresPct = Math.round((failuresNetMs / total) * 1000) / 10;
-        const changesPct = Math.max(0, Math.round((100 - uptimePct - failuresPct) * 10) / 10);
+        const changesPct = Math.round((summary.expectedChangesMs / total) * 1000) / 10;
+        const failuresPct = Math.max(0, Math.round((100 - uptimePct - changesPct) * 10) / 10);
         return { uptimePct, failuresPct, changesPct };
     }, [summary]);
+
+    // Dominio dinámico del eje derecho de Disponibilidad (%) para que las caídas se vean claras
+    const availAxisMin = useMemo(() => {
+        const series = data?.dailySeries || [];
+        if (series.length === 0) return 0;
+        const minVal = Math.min(...series.map((d) => d.availabilityPct));
+        return Math.max(0, Math.min(90, Math.floor((minVal - 4) / 5) * 5));
+    }, [data?.dailySeries]);
 
     const inputStyle: React.CSSProperties = {
         background: 'var(--bg-primary, #0f1117)',
@@ -335,10 +362,7 @@ export default function DisponibilidadPage() {
                                         setPlantId(val);
                                         setSelectedMachineId('ALL');
                                     }}
-                                    options={[
-                                        { value: 'ALL', label: 'Todas las plantas' },
-                                        ...plants.map((p: any) => ({ value: p.id, label: p.name })),
-                                    ]}
+                                    options={plants.map((p: any) => ({ value: p.id, label: p.name }))}
                                 />
                             </div>
 
@@ -378,7 +402,7 @@ export default function DisponibilidadPage() {
                         <Card style={{ padding: '24px', textAlign: 'center', color: '#f87171' }}>
                             La fecha "Desde" no puede ser posterior a la fecha "Hasta".
                         </Card>
-                    ) : isLoading ? (
+                    ) : !filtersReady || isLoading ? (
                         <Card style={{ padding: '48px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px' }}>
                             <Spinner />
                             <span style={{ color: 'var(--text-muted, #9ca3af)', fontSize: '13px' }}>
@@ -466,12 +490,6 @@ export default function DisponibilidadPage() {
                                     </div>
                                     <div style={{ fontSize: '11px', color: 'var(--text-muted, #9ca3af)', marginTop: '8px', lineHeight: 1.4 }}>
                                         {summary.totalFailures} {summary.totalFailures === 1 ? 'evento de parada' : 'eventos de parada'}
-                                        {summary.overlapMs > 60000 && (
-                                            <>
-                                                <br />
-                                                Solapado con cambios: {formatDurationMs(summary.overlapMs)}
-                                            </>
-                                        )}
                                     </div>
                                 </Card>
 
@@ -527,7 +545,7 @@ export default function DisponibilidadPage() {
                                         </span>
                                         <span>
                                             <span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: 2, background: '#a855f7', marginRight: 5 }} />
-                                            Cambios reales: <strong>{breakdown.changesPct}%</strong>
+                                            Cambios (mediana): <strong>{breakdown.changesPct}%</strong>
                                         </span>
                                     </div>
                                 </div>
@@ -570,23 +588,47 @@ export default function DisponibilidadPage() {
                                                 <YAxis
                                                     yAxisId="pct"
                                                     orientation="right"
-                                                    domain={[0, 100]}
+                                                    domain={[availAxisMin, 100]}
                                                     tick={{ fill: '#10b981', fontSize: 11 }}
                                                     stroke="rgba(16,185,129,0.3)"
                                                     unit="%"
                                                 />
                                                 <Tooltip
-                                                    contentStyle={{
-                                                        background: '#111827',
-                                                        border: '1px solid #374151',
-                                                        borderRadius: '8px',
-                                                        fontSize: '12px',
-                                                        color: '#f3f4f6',
-                                                    }}
-                                                    labelFormatter={(label) => `Fecha: ${formatShortDate(String(label))}`}
-                                                    formatter={(value: any, name: any) => {
-                                                        if (name === 'Disponibilidad') return [`${value}%`, name];
-                                                        return [`${value} h`, name];
+                                                    content={({ active, payload, label }) => {
+                                                        if (!active || !payload || payload.length === 0) return null;
+                                                        const point = payload[0]?.payload;
+                                                        if (!point) return null;
+                                                        const devMin = point.changeDeviationMinutes || 0;
+                                                        const devStr = devMin === 0 ? '0m (en mediana)' : `${devMin > 0 ? '+' : '−'}${Math.abs(devMin)}m`;
+                                                        return (
+                                                            <div
+                                                                style={{
+                                                                    background: '#111827',
+                                                                    border: '1px solid #374151',
+                                                                    borderRadius: '8px',
+                                                                    padding: '10px 12px',
+                                                                    fontSize: '12px',
+                                                                    color: '#f3f4f6',
+                                                                    lineHeight: 1.6,
+                                                                }}
+                                                            >
+                                                                <div style={{ fontWeight: 800, marginBottom: '4px', color: '#e5e7eb' }}>
+                                                                    Fecha: {formatShortDate(String(label))}
+                                                                </div>
+                                                                <div style={{ color: '#10b981', fontWeight: 700 }}>
+                                                                    Disponibilidad: {point.availabilityPct}%
+                                                                </div>
+                                                                <div style={{ color: '#f87171' }}>
+                                                                    Fallas: {point.failuresHours} h
+                                                                </div>
+                                                                <div style={{ color: '#c084fc' }}>
+                                                                    Cambios reales: {point.actualChangesHours} h (mediana: {point.expectedChangesHours} h)
+                                                                </div>
+                                                                <div style={{ color: devMin > 0 ? '#f59e0b' : devMin < 0 ? '#10b981' : '#9ca3af' }}>
+                                                                    Desvío cambios: {devStr}
+                                                                </div>
+                                                            </div>
+                                                        );
                                                     }}
                                                 />
                                                 <Bar yAxisId="hours" dataKey="failuresHours" name="Fallas (h)" stackId="loss" fill="#ef4444" radius={[0, 0, 0, 0]} maxBarSize={28} />
