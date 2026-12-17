@@ -88,7 +88,6 @@ export function PositionCheckCard({
     const [selectedObs, setSelectedObs] = useState<string>('');
     const [notaLibre, setNotaLibre] = useState('');
     const [formError, setFormError] = useState<string | null>(null);
-    const [pendingResetToOk, setPendingResetToOk] = useState(false);
 
     const touchStartX = useRef<number | null>(null);
 
@@ -97,7 +96,6 @@ export function PositionCheckCard({
         const d: InventoryCheckDiscrepancy | null = item?.discrepancyData || null;
         setSelectedStockIdx(d?.stockIndex ?? 0);
         setExpanded(null);
-        setPendingResetToOk(false);
         setDeltaCajas(d?.deltaSecundaria != null ? String(d.deltaSecundaria) : '');
         setDeltaKg(d?.deltaPrincipal != null ? String(d.deltaPrincipal) : '');
         setMoveAll(true);
@@ -143,11 +141,17 @@ export function PositionCheckCard({
         else onFinishLast();
     };
 
-    const handleSelectAction = (tag: CheckTag) => {
+    const handleSelectAction = async (tag: CheckTag) => {
         setFormError(null);
         if (tag === 'CORRECTO') {
             setExpanded(null);
-            setPendingResetToOk(true);
+            const ok = await onTag({
+                tag: 'CORRECTO',
+                observacion: null,
+                notaLibre: null,
+                discrepancyData: null,
+            });
+            if (ok) advanceNow();
             return;
         }
 
@@ -158,7 +162,6 @@ export function PositionCheckCard({
         }
 
         // Preserve existing values if re-opening the same tag, otherwise initialize cleanly
-        setPendingResetToOk(false);
         const isSameTag = currentTag === tag;
         const d: InventoryCheckDiscrepancy | null = item?.discrepancyData || null;
         setExpanded(tag);
@@ -187,17 +190,14 @@ export function PositionCheckCard({
         // - Si estaba PENDIENTE o eligió volver a CORRECTO -> guarda CORRECTO y avanza
         // - Si ya tenía un estado guardado y no lo tocó -> solo avanza sin pisarlo
         if (!expanded) {
-            if (currentTag === 'PENDIENTE' || pendingResetToOk) {
+            if (currentTag === 'PENDIENTE') {
                 const ok = await onTag({
                     tag: 'CORRECTO',
                     observacion: null,
                     notaLibre: null,
                     discrepancyData: null,
                 });
-                if (ok) {
-                    setPendingResetToOk(false);
-                    advanceNow();
-                }
+                if (ok) advanceNow();
                 return;
             }
             advanceNow();
@@ -691,14 +691,13 @@ export function PositionCheckCard({
                         variant="caption"
                         sx={{ color: invTokens.textMuted, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.6px' }}
                     >
-                        ¿Encontraste alguna diferencia? (Si está bien, tocá Siguiente)
+                        Tocá Correcto para pasar directo, o elegí una novedad
                     </Typography>
                     <Button
                         size="small"
                         variant="text"
                         startIcon={<CommentOutlinedIcon sx={{ fontSize: 16 }} />}
                         onClick={() => {
-                            setPendingResetToOk(false);
                             setExpanded(expanded === 'CORRECTO' ? null : 'CORRECTO');
                             setSelectedObs(item?.observacion || '');
                             setNotaLibre(item?.notaLibre || '');
@@ -724,7 +723,7 @@ export function PositionCheckCard({
                 >
                     {actionButtons.map(({ tag, label, icon, disabled }) => {
                         const meta = TAG_META[tag];
-                        const isActive = pendingResetToOk ? tag === 'CORRECTO' : (!expanded && currentTag === tag);
+                        const isActive = !expanded && currentTag === tag;
                         const isExp = expanded === tag;
                         return (
                             <Button

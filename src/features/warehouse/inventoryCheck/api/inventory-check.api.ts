@@ -35,6 +35,37 @@ export interface ApplyCheckActionPayload {
     nota?: string | null;
 }
 
+export interface SubmitBulkCheckItemPayload {
+    posicionId: string;
+    posicionCodigo: string;
+    tag: string;
+    observacion?: string | null;
+    notaLibre?: string | null;
+    realQtyPrincipal?: number | null;
+    realQtySecundaria?: number | null;
+    stockSnapshot?: any[] | null;
+    discrepancyData?: InventoryCheckDiscrepancy | null;
+    checkedAt?: string | null;
+}
+
+export interface SubmitBulkCheckPayload {
+    depositoId: string;
+    categoryId?: string | null;
+    supplierId?: string | null;
+    itemId?: string | null;
+    titulo?: string | null;
+    observaciones?: string | null;
+    startedAt?: string | null;
+    totalPositions: number;
+    checkedPositions: number;
+    correctCount: number;
+    toCheckCount: number;
+    incorrectCount: number;
+    pendingCount: number;
+    summaryData?: Record<string, any> | null;
+    items: SubmitBulkCheckItemPayload[];
+}
+
 export const inventoryCheckApi = api.injectEndpoints({
     endpoints: (builder) => ({
         getInventoryChecks: builder.query<any[], {
@@ -67,6 +98,10 @@ export const inventoryCheckApi = api.injectEndpoints({
             forceClosePrevious?: boolean;
         }>({
             query: (body) => ({ url: 'inventory-checks', method: 'POST', body }),
+            invalidatesTags: ['InventoryChecks'],
+        }),
+        submitBulkInventoryCheck: builder.mutation<any, SubmitBulkCheckPayload>({
+            query: (body) => ({ url: 'inventory-checks/submit-bulk', method: 'POST', body }),
             invalidatesTags: ['InventoryChecks'],
         }),
         updateCheckItem: builder.mutation<any, {
@@ -132,6 +167,7 @@ export const {
     useGetInventoryChecksQuery,
     useGetInventoryCheckQuery,
     useCreateInventoryCheckMutation,
+    useSubmitBulkInventoryCheckMutation,
     useUpdateCheckItemMutation,
     useCompleteCheckMutation,
     useApplyCheckChangesMutation,
