@@ -235,6 +235,7 @@ const navGroups: NavGroup[] = [
             { to: '/mantenimiento/cambios', label: 'Registrar Cambios', icon: <SwapHorizOutlined sx={ic} /> },
             { to: '/mantenimiento/historial', label: 'Historial Novedades', icon: <HistoryOutlined sx={ic} /> },
             { to: '/mantenimiento/historial-cambios', label: 'Historial de Cambios', icon: <HistoryOutlined sx={ic} /> },
+            { to: '/mantenimiento/disponibilidad', label: 'Disponibilidad', icon: <TrendingUpOutlined sx={ic} /> },
         ]
     },
     {
@@ -398,7 +399,7 @@ export default function Layout() {
             MANTENIMIENTO: [
                 '/mantenimiento/dashboard', '/mantenimiento/monitoreo',
                 '/mantenimiento/registro', '/mantenimiento/cambios', '/mantenimiento/historial',
-                '/mantenimiento/historial-cambios',
+                '/mantenimiento/historial-cambios', '/mantenimiento/disponibilidad',
             ],
             CALIDAD: ['/calidad/cuarentena', '/calidad/chequeo-localizado'],
             VENTAS: ['/ventas/dashboard'],

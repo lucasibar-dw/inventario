@@ -50,6 +50,7 @@ const RegistroMaquinasPage = lazy(() => import('../../pages/maintenance/Registro
 const HistorialRegistrosPage = lazy(() => import('../../pages/maintenance/HistorialRegistrosPage'));
 const CambioArticuloPage = lazy(() => import('../../pages/maintenance/CambioArticuloPage'));
 const HistorialCambiosPage = lazy(() => import('../../pages/maintenance/HistorialCambiosPage'));
+const DisponibilidadPage = lazy(() => import('../../pages/maintenance/DisponibilidadPage'));
 
 // Sector: Quality (Calidad) & Producción
 const DashboardProduccionPage = lazy(() => import('../../pages/produccion/DashboardProduccionPage'));
@@ -212,6 +213,7 @@ export const router = createBrowserRouter([
               { path: "mantenimiento/historial", element: <LazyRoute element={HistorialRegistrosPage} /> },
               { path: "mantenimiento/cambios", element: <LazyRoute element={CambioArticuloPage} /> },
               { path: "mantenimiento/historial-cambios", element: <LazyRoute element={HistorialCambiosPage} /> },
+              { path: "mantenimiento/disponibilidad", element: <LazyRoute element={DisponibilidadPage} /> },
             ]
           },
           // SECTOR: VENTAS

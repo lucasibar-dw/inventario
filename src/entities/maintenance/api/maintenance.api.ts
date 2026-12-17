@@ -81,6 +81,89 @@ export interface MachineChange {
     };
 }
 
+export interface DisponibilidadChangeDetail {
+    id: string;
+    changeTypes: string[];
+    combinationKey: string;
+    startTime: string;
+    endTime: string | null;
+    isOngoing: boolean;
+    expectedMs: number;
+    actualMs: number;
+    deviationMs: number;
+    generatedBy: string;
+    observation: string | null;
+}
+
+export interface DisponibilidadMachineRow {
+    machineId: string;
+    number: number;
+    nombre: string;
+    codigoInterno: string;
+    currentStatus: string;
+    plantName: string;
+    typeName: string;
+    availabilityPct: number;
+    calendarMs: number;
+    expectedChangesMs: number;
+    expectedUptimeMs: number;
+    actualChangesMs: number;
+    changeDeviationMs: number;
+    downtimeFailuresMs: number;
+    overlapMs: number;
+    totalDowntimeMs: number;
+    actualUptimeMs: number;
+    changeCount: number;
+    failureCount: number;
+    changes: DisponibilidadChangeDetail[];
+}
+
+export interface DisponibilidadDailyPoint {
+    date: string;
+    availabilityPct: number;
+    expectedUptimeHours: number;
+    actualUptimeHours: number;
+    failuresHours: number;
+    actualChangesHours: number;
+    expectedChangesHours: number;
+    changeDeviationMinutes: number;
+}
+
+export interface DisponibilidadChangeMedian {
+    key: string;
+    combination: string[];
+    medianMs: number;
+    sampleCount: number;
+}
+
+export interface DisponibilidadHistoricaResponse {
+    period: {
+        startDate: string;
+        endDate: string;
+        effectiveStart: string;
+        effectiveEnd: string;
+        calendarMsPerMachine: number;
+    };
+    summary: {
+        totalMachines: number;
+        availabilityPct: number;
+        calendarMs: number;
+        expectedChangesMs: number;
+        expectedUptimeMs: number;
+        actualChangesMs: number;
+        changeDeviationMs: number;
+        downtimeFailuresMs: number;
+        overlapMs: number;
+        totalDowntimeMs: number;
+        actualUptimeMs: number;
+        totalChanges: number;
+        totalFailures: number;
+    };
+    changeMedians: DisponibilidadChangeMedian[];
+    dailySeries: DisponibilidadDailyPoint[];
+    machines: DisponibilidadMachineRow[];
+}
+
 export const maintenanceApi = api.injectEndpoints({
     endpoints: (builder) => ({
         getPlants: builder.query<any[], void>({
@@ -293,6 +376,21 @@ export const maintenanceApi = api.injectEndpoints({
             }),
             invalidatesTags: ['MachineChange', 'Maintenance'],
         }),
+        getDisponibilidadHistorica: builder.query<
+            DisponibilidadHistoricaResponse,
+            { startDate: string; endDate: string; plantId?: string; typeId?: string; machineId?: string }
+        >({
+            query: ({ startDate, endDate, plantId, typeId, machineId }) => {
+                const params = new URLSearchParams();
+                if (startDate) params.append('startDate', startDate);
+                if (endDate) params.append('endDate', endDate);
+                if (plantId && plantId !== 'ALL') params.append('plantId', plantId);
+                if (typeId && typeId !== 'ALL') params.append('typeId', typeId);
+                if (machineId && machineId !== 'ALL') params.append('machineId', machineId);
+                return `maintenance/disponibilidad?${params.toString()}`;
+            },
+            providesTags: ['Maintenance', 'MachineChange'],
+        }),
     }),
 });
 
@@ -314,4 +412,5 @@ export const {
     useLazyGetMachineChangesQuery,
     useUpdateMachineChangeMutation,
     useDeleteMachineChangeMutation,
+    useGetDisponibilidadHistoricaQuery,
 } = maintenanceApi;

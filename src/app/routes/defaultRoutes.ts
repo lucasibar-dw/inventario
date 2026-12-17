@@ -23,6 +23,7 @@ export const DEFAULT_ROUTE_OPTIONS: DefaultRouteOption[] = [
     // Mantenimiento
     { path: '/mantenimiento/dashboard', label: 'Mantenimiento — Dashboard', group: 'Mantenimiento', requiredSectors: ['MANTENIMIENTO'] },
     { path: '/mantenimiento/monitoreo', label: 'Mantenimiento — Monitoreo Vivo', group: 'Mantenimiento', requiredSectors: ['MANTENIMIENTO'] },
+    { path: '/mantenimiento/disponibilidad', label: 'Mantenimiento — Disponibilidad', group: 'Mantenimiento', requiredSectors: ['MANTENIMIENTO'] },
 
     // Producción
     { path: '/produccion/planificacion', label: 'Producción — Carga del Día', group: 'Producción', requiredSectors: ['PRODUCCION'] },
