@@ -62,20 +62,6 @@ export interface Metrics {
     byStatus: { status: string; count: string }[];
 }
 
-export interface MachineKPI {
-    uptime: string;
-    downtime: string;
-    availability: string;
-    mtbf: string;
-    mttr: string;
-    mttf: string;
-    failures: number;
-    repairs: number;
-    oee: string;
-    history: any[];
-}
-
-
 export interface MachineChange {
     id: string;
     machineId: string;
@@ -93,97 +79,6 @@ export interface MachineChange {
         nombre: string;
         plant?: { name: string };
     };
-}
-
-export interface AvailabilityMachineData {
-    machineId: string;
-    number: number;
-    nombre: string;
-    currentStatus: string;
-    availability24h: number;
-    availabilityMonth: number;
-    downtimeNovedadesMs: number;
-    downtimeChangesMs: number;
-    totalDowntimeMs: number;
-    uptimeMs: number;
-    failureCount: number;
-    changeCount: number;
-}
-
-export interface AvailabilityDashboard {
-    summary: {
-        totalMachines: number;
-        activeMachines: number;
-        stoppedMachines: number;
-        avgAvailability24h: string;
-        avgAvailabilityMonth: string;
-        totalDowntimeNovedadesFormatted: string;
-        totalDowntimeChangesFormatted: string;
-        totalStopsNovedades: number;
-        totalChanges: number;
-        avgStopDurationFormatted: string;
-        avgChangeDurationFormatted: string;
-    };
-    machines: AvailabilityMachineData[];
-    topProblematic: Array<{
-        machineId: string;
-        number: number;
-        nombre: string;
-        availability24h: number;
-        failureCount: number;
-        currentStatus: string;
-    }>;
-    topPerformers: Array<{
-        machineId: string;
-        number: number;
-        nombre: string;
-        availability24h: number;
-        failureCount: number;
-        currentStatus: string;
-    }>;
-    byShift: {
-        day: { availability: number; stops: number; changes: number; };
-        night: { availability: number; stops: number; changes: number; };
-    };
-    dailyTrend: Array<{
-        date: string;
-        availability: number;
-        stops: number;
-        changes: number;
-    }>;
-}
-
-export interface MachineChangeReport {
-    totalChanges: number;
-    totalMedianDurationMs: number;
-    totalMedianDurationFormatted: string;
-    report: {
-        combination: string[];
-        combinationLabel: string;
-        count: number;
-        percentage: number;
-        avgDurationMs: number;
-        avgDurationFormatted: string;
-        medianDurationMs: number;
-        medianDurationFormatted: string;
-        minDurationMs: number;
-        minDurationFormatted: string;
-        maxDurationMs: number;
-        maxDurationFormatted: string;
-        details: {
-            id: string;
-            machineNumber: number;
-            machineName: string;
-            plantName: string;
-            startTime: string;
-            endTime: string;
-            durationMs: number;
-            durationFormatted: string;
-            observation: string | null;
-            generatedBy: string;
-            changeTypes: string[];
-        }[];
-    }[];
 }
 
 export const maintenanceApi = api.injectEndpoints({
@@ -272,18 +167,6 @@ export const maintenanceApi = api.injectEndpoints({
             },
         }),
 
-        getMachineKPIs: builder.query({
-            query: ({ id, startDate, endDate }: { id: string; startDate?: string; endDate?: string }) => {
-                let url = `maintenance/machines/${id}/metrics`;
-                const params = new URLSearchParams();
-                if (startDate) params.append('startDate', startDate);
-                if (endDate) params.append('endDate', endDate);
-                const queryStr = params.toString();
-                return queryStr ? `${url}?${queryStr}` : url;
-            },
-            providesTags: (_res: any, _err: any) => [{ type: 'Maintenance', id: 'KPI' }],
-        }),
-        
         getPlantKPIs: builder.query({
             query: ({ plantId, startDate, endDate, typeId }: any) => {
                 let url = `maintenance/plants/${plantId}/kpis`;
@@ -364,13 +247,6 @@ export const maintenanceApi = api.injectEndpoints({
                 } catch {}
             },
         }),
-        getMaintenanceStats: builder.query({
-            query: (params: any) => ({
-                url: 'maintenance/stats',
-                params
-            }),
-            providesTags: ['Maintenance'],
-        }),
         // Machine Changes
         createMachineChange: builder.mutation<MachineChange, any>({
             query: (body) => ({
@@ -402,13 +278,6 @@ export const maintenanceApi = api.injectEndpoints({
             }),
             providesTags: ['MachineChange'],
         }),
-        getMachineChangeReport: builder.query<MachineChangeReport, any>({
-            query: (params) => ({
-                url: 'maintenance/machine-changes/report',
-                params,
-            }),
-            providesTags: ['MachineChange'],
-        }),
         updateMachineChange: builder.mutation<MachineChange, any>({
             query: ({ id, ...body }) => ({
                 url: `maintenance/machine-changes/${id}`,
@@ -424,31 +293,6 @@ export const maintenanceApi = api.injectEndpoints({
             }),
             invalidatesTags: ['MachineChange', 'Maintenance'],
         }),
-        // Availability Dashboard
-        getAvailabilityDashboard: builder.query<AvailabilityDashboard, { plantId: string; typeId?: string; startDate?: string; endDate?: string }>({
-            query: ({ plantId, typeId, startDate, endDate }) => {
-                const params = new URLSearchParams();
-                params.append('plantId', plantId);
-                if (typeId && typeId !== 'ALL') params.append('typeId', typeId);
-                if (startDate) params.append('startDate', startDate);
-                if (endDate) params.append('endDate', endDate);
-                return `maintenance/availability-dashboard?${params.toString()}`;
-            },
-            providesTags: [{ type: 'Maintenance', id: 'Availability' }],
-        }),
-        // Availability Timeline (V2)
-        getAvailabilityTimeline: builder.query<any, { plantId: string; typeId?: string; period?: string; startDate?: string; endDate?: string }>({
-            query: ({ plantId, typeId, period, startDate, endDate }) => {
-                const params = new URLSearchParams();
-                params.append('plantId', plantId);
-                if (typeId && typeId !== 'ALL') params.append('typeId', typeId);
-                if (period) params.append('period', period);
-                if (startDate) params.append('startDate', startDate);
-                if (endDate) params.append('endDate', endDate);
-                return `maintenance/availability-timeline?${params.toString()}`;
-            },
-            providesTags: [{ type: 'Maintenance', id: 'AvailabilityTimeline' }],
-        }),
     }),
 });
 
@@ -458,21 +302,16 @@ export const {
     useGetMachineTypesQuery,
     useGetMachinesQuery,
     useGetMetricsQuery,
-    useGetMachineKPIsQuery,
     useGetPlantKPIsQuery,
     useGetLogsQuery,
     useLazyGetLogsQuery,
     useUpdateLogMutation,
     useDeleteLogMutation,
     useUpdateMachineStatusMutation,
-    useGetMaintenanceStatsQuery,
     useCreateMachineChangeMutation,
     useCreateMachineChangesBulkMutation,
     useGetMachineChangesQuery,
     useLazyGetMachineChangesQuery,
-    useGetMachineChangeReportQuery,
     useUpdateMachineChangeMutation,
     useDeleteMachineChangeMutation,
-    useGetAvailabilityDashboardQuery,
-    useGetAvailabilityTimelineQuery,
 } = maintenanceApi;

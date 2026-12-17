@@ -6,7 +6,6 @@ import {
     useGetPlantsQuery,
     useGetMachineTypesQuery,
     useGetMachinesQuery,
-    useGetMachineChangeReportQuery,
 } from '../../entities/maintenance/api/maintenance.api';
 
 export default function DashboardProduccionPage() {
@@ -35,9 +34,6 @@ export default function DashboardProduccionPage() {
 
     // 3. Planilla de Producción Diaria (Última cargada)
     const { data: activePlanilla, isLoading: loadingPlanilla } = useGetUltimaPlanillaProduccionQuery();
-
-    // 4. Tiempos Históricos de Cambios cargados por Marina
-    const { data: marinaReport } = useGetMachineChangeReportQuery({});
 
     // Cálculos y Métricas del Parque de Máquinas
     const parkMetrics = useMemo(() => {
@@ -172,12 +168,10 @@ export default function DashboardProduccionPage() {
         };
     }, [activePlanilla]);
 
-    // Tiempos de Cambio Marina
+    // Estimación de Tiempos de Cambio
     const changeTimeMetrics = useMemo(() => {
         const total = planMetrics.totalCambios;
-        const medianTotalMin = marinaReport?.totalMedianDurationMs
-            ? Math.round(marinaReport.totalMedianDurationMs / 60000)
-            : 40;
+        const medianTotalMin = 40;
         const horasTotales = Math.round(((total * medianTotalMin) / 60) * 10) / 10;
         const tasaCambioParque = parkMetrics.total > 0 ? Math.round((total / parkMetrics.total) * 100) : 0;
 
@@ -187,7 +181,7 @@ export default function DashboardProduccionPage() {
             horasTotales,
             tasaCambioParque,
         };
-    }, [planMetrics.totalCambios, marinaReport, parkMetrics.total]);
+    }, [planMetrics.totalCambios, parkMetrics.total]);
 
     if ((loadingPlanilla && loadingMachines) || loadingPlants) {
         return (
@@ -316,14 +310,6 @@ export default function DashboardProduccionPage() {
                     >
                         <span>📅</span> Gantt
                     </Btn>
-
-                    <Btn
-                        variant="secondary"
-                        onClick={() => navigate('/produccion/cambios')}
-                        style={{ fontSize: '12px', padding: '7px 12px', display: 'flex', alignItems: 'center', gap: '5px' }}
-                    >
-                        <span>📝</span> Registrar Cambio
-                    </Btn>
                 </div>
             </div>
 
@@ -422,8 +408,7 @@ export default function DashboardProduccionPage() {
 
                 {/* KPI 5: Intensidad de Cambios 08:00 */}
                 <Card
-                    onClick={() => navigate('/produccion/historial-cambios')}
-                    style={{ padding: '14px 16px', background: 'var(--bg-secondary, #1a1d2e)', border: '1px solid var(--border-color, #2a2d3e)', cursor: 'pointer' }}
+                    style={{ padding: '14px 16px', background: 'var(--bg-secondary, #1a1d2e)', border: '1px solid var(--border-color, #2a2d3e)' }}
                 >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontSize: '11px', color: '#a78bfa', fontWeight: 800, textTransform: 'uppercase' }}>
@@ -437,7 +422,7 @@ export default function DashboardProduccionPage() {
                         {changeTimeMetrics.total} <span style={{ fontSize: '13px', fontWeight: 600, color: '#9ca3af' }}>máquinas</span>
                     </div>
                     <div style={{ fontSize: '11px', color: '#9ca3af', marginTop: '4px' }}>
-                        {changeTimeMetrics.horasTotales}h estimadas ({changeTimeMetrics.medianTotalMin}m prom. Marina)
+                        {changeTimeMetrics.horasTotales}h estimadas ({changeTimeMetrics.medianTotalMin}m est.)
                     </div>
                 </Card>
             </div>
@@ -460,9 +445,6 @@ export default function DashboardProduccionPage() {
                                 Estados en vivo por planta y máquinas detenidas
                             </div>
                         </div>
-                        <Btn variant="secondary" onClick={() => navigate('/produccion/cambios')} style={{ fontSize: '11px', padding: '4px 8px' }}>
-                            + Estado
-                        </Btn>
                     </div>
 
                     {/* Desglose de disponibilidad por Planta (si hay más de 1 o seleccionadas todas) */}
@@ -635,23 +617,20 @@ export default function DashboardProduccionPage() {
 
                         {/* Alerta 2: Parada de Máquinas por Cambios */}
                         <div
-                            onClick={() => navigate('/produccion/historial-cambios')}
                             style={{
                                 padding: '10px 12px',
                                 background: 'rgba(167, 139, 250, 0.1)',
                                 border: '1px solid rgba(167, 139, 250, 0.3)',
                                 borderRadius: '8px',
-                                cursor: 'pointer',
                             }}
                         >
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span style={{ fontSize: '12px', fontWeight: 700, color: '#a78bfa' }}>
                                     ⏱️ Paradas por Cambio 08:00 AM
                                 </span>
-                                <span style={{ fontSize: '10px', color: '#9ca3af' }}>Historial ↗️</span>
                             </div>
                             <div style={{ fontSize: '11px', color: '#d1d5db', marginTop: '3px' }}>
-                                {changeTimeMetrics.total} máquinas con cambio hoy (~{changeTimeMetrics.horasTotales}h acumuladas según tiempos Marina).
+                                {changeTimeMetrics.total} máquinas con cambio hoy (~{changeTimeMetrics.horasTotales}h estimadas).
                             </div>
                         </div>
 

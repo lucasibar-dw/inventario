@@ -23,7 +23,6 @@ export const DEFAULT_ROUTE_OPTIONS: DefaultRouteOption[] = [
     // Mantenimiento
     { path: '/mantenimiento/dashboard', label: 'Mantenimiento — Dashboard', group: 'Mantenimiento', requiredSectors: ['MANTENIMIENTO'] },
     { path: '/mantenimiento/monitoreo', label: 'Mantenimiento — Monitoreo Vivo', group: 'Mantenimiento', requiredSectors: ['MANTENIMIENTO'] },
-    { path: '/mantenimiento/pendientes', label: 'Mantenimiento — Pendientes', group: 'Mantenimiento', requiredSectors: ['MANTENIMIENTO'] },
 
     // Producción
     { path: '/produccion/planificacion', label: 'Producción — Carga del Día', group: 'Producción', requiredSectors: ['PRODUCCION'] },
@@ -115,6 +114,21 @@ export function getDefaultRouteLabel(route?: string | null): string {
     return found ? found.label : route;
 }
 
+const REMOVED_MAINTENANCE_ROUTES = new Set([
+    '/mantenimiento/pendientes',
+    '/mantenimiento/buscador',
+    '/mantenimiento/informe-turnos',
+    '/mantenimiento/informe-cambios',
+    '/mantenimiento/kpi/disponibilidad',
+    '/mantenimiento/kpi/disponibilidad-v2',
+]);
+
+const REMOVED_PRODUCCION_ROUTES = new Set([
+    '/produccion/cambios',
+    '/produccion/historial-cambios',
+    '/produccion/informe-cambios',
+]);
+
 export function resolveUserHome(
     user?: RouteUserLike | null,
     mode: 'login' | 'root' = 'root'
@@ -122,8 +136,12 @@ export function resolveUserHome(
     const role = user?.role?.toUpperCase();
     const secList = extractUserSectors(user?.sector, user?.sectors);
 
-    if (isDefaultRouteAccessible(user?.defaultRoute, role, secList)) {
-        return user!.defaultRoute!.trim();
+    const savedRoute = user?.defaultRoute?.trim();
+    if (savedRoute && REMOVED_MAINTENANCE_ROUTES.has(savedRoute)) {
+        return '/mantenimiento/dashboard';
+    }
+    if (savedRoute && !REMOVED_PRODUCCION_ROUTES.has(savedRoute) && isDefaultRouteAccessible(savedRoute, role, secList)) {
+        return savedRoute;
     }
 
     if (mode === 'login') {

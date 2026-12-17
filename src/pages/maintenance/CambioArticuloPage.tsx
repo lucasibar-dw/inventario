@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
     Box, Typography, Button, TextField, Card as MuiCard,
     CardContent, Autocomplete, IconButton, List, ListItem,
@@ -36,9 +36,7 @@ interface PendingChange {
 
 export default function CambioArticuloPage() {
     const navigate = useNavigate();
-    const location = useLocation();
-    const isProduccion = location.pathname.startsWith('/produccion');
-    const historialRoute = isProduccion ? '/produccion/historial-cambios' : '/mantenimiento/historial-cambios';
+    const historialRoute = '/mantenimiento/historial-cambios';
     const machineSearchRef = useRef<HTMLInputElement>(null);
 
     // Selectors

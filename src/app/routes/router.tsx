@@ -48,14 +48,8 @@ const DashboardMantenimientoPage = lazy(() => import('../../pages/maintenance/Da
 const MonitoreoVivoPage = lazy(() => import('../../pages/maintenance/MonitoreoVivoPage'));
 const RegistroMaquinasPage = lazy(() => import('../../pages/maintenance/RegistroMaquinasPage'));
 const HistorialRegistrosPage = lazy(() => import('../../pages/maintenance/HistorialRegistrosPage'));
-const BuscadorMaquinaPage = lazy(() => import('../../pages/maintenance/BuscadorMaquinaPage'));
-const PendientesPage = lazy(() => import('../../pages/maintenance/PendientesPage'));
-const InformeTurnosPage = lazy(() => import('../../pages/maintenance/InformeTurnosPage'));
 const CambioArticuloPage = lazy(() => import('../../pages/maintenance/CambioArticuloPage'));
 const HistorialCambiosPage = lazy(() => import('../../pages/maintenance/HistorialCambiosPage'));
-const InformeCambiosPage = lazy(() => import('../../pages/maintenance/InformeCambiosPage'));
-const DisponibilidadMaquinaPage = lazy(() => import('../../pages/maintenance/DisponibilidadMaquinaPage'));
-const DisponibilidadMaquinaV2Page = lazy(() => import('../../pages/maintenance/DisponibilidadMaquinaV2Page'));
 
 // Sector: Quality (Calidad) & Producción
 const DashboardProduccionPage = lazy(() => import('../../pages/produccion/DashboardProduccionPage'));
@@ -145,9 +139,6 @@ export const router = createBrowserRouter([
               { path: "produccion/pedidos", element: <LazyRoute element={StockPedidosArticulosPage} /> },
               { path: "produccion/informe-tejeduria", element: <LazyRoute element={InformeTejeduriaPage} /> },
               { path: "produccion/informe-cambios-dia", element: <LazyRoute element={CargaProduccionDiaPage} /> },
-              { path: "produccion/cambios", element: <LazyRoute element={CambioArticuloPage} /> },
-              { path: "produccion/historial-cambios", element: <LazyRoute element={HistorialCambiosPage} /> },
-              { path: "produccion/informe-cambios", element: <LazyRoute element={InformeCambiosPage} /> },
             ]
           },
           // SECTOR: PRODUCCIÓN + DEPÓSITO (Abastecedor de Hilado)
@@ -219,14 +210,8 @@ export const router = createBrowserRouter([
               { path: "mantenimiento/monitoreo", element: <LazyRoute element={MonitoreoVivoPage} /> },
               { path: "mantenimiento/registro", element: <LazyRoute element={RegistroMaquinasPage} /> },
               { path: "mantenimiento/historial", element: <LazyRoute element={HistorialRegistrosPage} /> },
-              { path: "mantenimiento/buscador", element: <LazyRoute element={BuscadorMaquinaPage} /> },
-              { path: "mantenimiento/pendientes", element: <LazyRoute element={PendientesPage} /> },
-              { path: "mantenimiento/informe-turnos", element: <LazyRoute element={InformeTurnosPage} /> },
               { path: "mantenimiento/cambios", element: <LazyRoute element={CambioArticuloPage} /> },
               { path: "mantenimiento/historial-cambios", element: <LazyRoute element={HistorialCambiosPage} /> },
-              { path: "mantenimiento/informe-cambios", element: <LazyRoute element={InformeCambiosPage} /> },
-              { path: "mantenimiento/kpi/disponibilidad", element: <LazyRoute element={DisponibilidadMaquinaPage} /> },
-              { path: "mantenimiento/kpi/disponibilidad-v2", element: <LazyRoute element={DisponibilidadMaquinaV2Page} /> },
             ]
           },
           // SECTOR: VENTAS

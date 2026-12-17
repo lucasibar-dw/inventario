@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
     Box, Typography, Card as MuiCard, CardContent, Chip, TextField,
     IconButton, Dialog, DialogTitle, DialogContent, DialogActions, Button,
@@ -55,9 +55,7 @@ interface EditChangeState {
 
 export default function HistorialCambiosPage() {
     const navigate = useNavigate();
-    const location = useLocation();
-    const isProduccion = location.pathname.startsWith('/produccion');
-    const registroRoute = isProduccion ? '/produccion/cambios' : '/mantenimiento/cambios';
+    const registroRoute = '/mantenimiento/cambios';
 
     // Default dates: last 30 days
     const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);

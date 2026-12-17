@@ -16,7 +16,6 @@ import MapIcon from '@mui/icons-material/Map';
 import EngineeringIcon from '@mui/icons-material/Engineering';
 import TimerIcon from '@mui/icons-material/Timer';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
-import BarChartIcon from '@mui/icons-material/BarChart';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import { Spinner, Select } from '../../shared/ui';
 import { matchesSearch } from '../../shared/utils/search';
@@ -56,7 +55,6 @@ const formatStatus = (status: string) => {
 };
 
 const InteractiveMachineItem = ({ machine, sortMode }: { machine: Machine, sortMode: 'mtbf' | 'mttr' | null }) => {
-    const navigate = useNavigate();
     const [updateStatus] = useUpdateMachineStatusMutation();
 
     const [anchorElStatus, setAnchorElStatus] = useState<null | HTMLElement>(null);
@@ -121,8 +119,7 @@ const InteractiveMachineItem = ({ machine, sortMode }: { machine: Machine, sortM
                 <Box sx={{ display: 'flex', flexDirection: 'column' }}>
                     <Typography 
                         variant="h5" 
-                        onClick={() => navigate('/mantenimiento/buscador', { state: { machine, plantId: machine.plantId } })}
-                        sx={{ fontWeight: 900, color: 'var(--text-white-dynamic, #fff)', lineHeight: 1, cursor: 'pointer', '&:hover': { color: '#3b82f6' } }}
+                        sx={{ fontWeight: 900, color: 'var(--text-white-dynamic, #fff)', lineHeight: 1 }}
                     >
                         {machine.number}
                     </Typography>
@@ -637,20 +634,6 @@ export default function DashboardMantenimientoPage() {
                                         }}
                                     >
                                         Cargar Cambios
-                                    </Button>
-                                    <Button 
-                                        size="small"
-                                        startIcon={<BarChartIcon />}
-                                        onClick={() => navigate('/mantenimiento/informe-cambios')}
-                                        sx={{ 
-                                            color: '#10b981', 
-                                            fontWeight: 800, 
-                                            fontSize: '0.65rem',
-                                            textTransform: 'uppercase',
-                                            '&:hover': { color: 'var(--text-white-dynamic, #fff)', bgcolor: 'rgba(16,185,129,0.1)' }
-                                        }}
-                                    >
-                                        Informe Cambios
                                     </Button>
                                     <Button 
                                         size="small"

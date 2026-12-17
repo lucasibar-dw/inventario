@@ -17,7 +17,6 @@ import {
     UploadFileOutlined,
     SwapHorizOutlined,
     MultipleStopOutlined,
-    EditNoteOutlined,
     HistoryOutlined,
     AssessmentOutlined,
     ScienceOutlined,
@@ -50,10 +49,7 @@ import {
     BuildOutlined,
     TvOutlined,
     PostAddOutlined,
-    PendingActionsOutlined,
-    AccessTimeOutlined,
     TrendingUpOutlined,
-    TimelineOutlined,
     VerifiedOutlined,
     MonetizationOnOutlined,
     BadgeOutlined,
@@ -124,17 +120,6 @@ const navGroups: NavGroup[] = [
             { to: '/produccion/dashboard', label: 'Dashboard', icon: <DashboardOutlined sx={ic} /> },
             // { to: '/produccion/programacion-gantt', label: 'Programación Gantt', icon: <CalendarMonthOutlined sx={ic} /> },
             { to: '/produccion/planificacion', label: 'Carga de Producción del Día', icon: <UploadFileOutlined sx={ic} /> },
-            {
-                id: 'produccion-cambios',
-                label: 'Cambios',
-                icon: <SwapHorizOutlined sx={ic} />,
-                isSubGroup: true,
-                items: [
-                    { to: '/produccion/cambios', label: 'Registro de Cambios', icon: <EditNoteOutlined sx={ic} /> },
-                    { to: '/produccion/historial-cambios', label: 'Historial de Cambios', icon: <HistoryOutlined sx={ic} /> },
-                    { to: '/produccion/informe-cambios', label: 'Informe de Cambios', icon: <AssessmentOutlined sx={ic} /> },
-                ]
-            },
         ]
     },
     {
@@ -250,28 +235,6 @@ const navGroups: NavGroup[] = [
             { to: '/mantenimiento/cambios', label: 'Registrar Cambios', icon: <SwapHorizOutlined sx={ic} /> },
             { to: '/mantenimiento/historial', label: 'Historial Novedades', icon: <HistoryOutlined sx={ic} /> },
             { to: '/mantenimiento/historial-cambios', label: 'Historial de Cambios', icon: <HistoryOutlined sx={ic} /> },
-            { to: '/mantenimiento/buscador', label: 'Detalle', icon: <ManageSearchOutlined sx={ic} /> },
-            { to: '/mantenimiento/pendientes', label: 'Pendientes', icon: <PendingActionsOutlined sx={ic} /> },
-            {
-                id: 'mantenimiento-informes',
-                label: 'Informes',
-                icon: <AssessmentOutlined sx={ic} />,
-                isSubGroup: true,
-                items: [
-                    { to: '/mantenimiento/informe-turnos', label: 'Informe Turnos', icon: <AccessTimeOutlined sx={ic} /> },
-                    { to: '/mantenimiento/informe-cambios', label: 'Informe Cambios', icon: <TrendingUpOutlined sx={ic} /> },
-                ]
-            },
-            {
-                id: 'mantenimiento-kpi',
-                label: 'KPI',
-                icon: <TrendingUpOutlined sx={ic} />,
-                isSubGroup: true,
-                items: [
-                    { to: '/mantenimiento/kpi/disponibilidad', label: 'Disponibilidad Máquinas', icon: <PrecisionManufacturingOutlined sx={ic} /> },
-                    { to: '/mantenimiento/kpi/disponibilidad-v2', label: 'Disponibilidad Timeline (V2)', icon: <TimelineOutlined sx={ic} /> },
-                ]
-            },
         ]
     },
     {
@@ -436,10 +399,6 @@ export default function Layout() {
                 '/mantenimiento/dashboard', '/mantenimiento/monitoreo',
                 '/mantenimiento/registro', '/mantenimiento/cambios', '/mantenimiento/historial',
                 '/mantenimiento/historial-cambios',
-                '/mantenimiento/buscador', '/mantenimiento/pendientes',
-                '/mantenimiento/informe-turnos', '/mantenimiento/informe-cambios',
-                '/mantenimiento/kpi/disponibilidad',
-                '/mantenimiento/kpi/disponibilidad-v2',
             ],
             CALIDAD: ['/calidad/cuarentena', '/calidad/chequeo-localizado'],
             VENTAS: ['/ventas/dashboard'],
@@ -461,9 +420,6 @@ export default function Layout() {
                 '/produccion/pedidos',
                 '/produccion/informe-tejeduria',
                 '/produccion/informe-cambios-dia',
-                '/produccion/cambios',
-                '/produccion/historial-cambios',
-                '/produccion/informe-cambios',
             ],
         };
 

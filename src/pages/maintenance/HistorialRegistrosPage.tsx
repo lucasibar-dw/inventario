@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { 
     Box, Typography, Card, Chip, TextField, IconButton,
     Dialog, DialogTitle, DialogContent, DialogActions, Button, MenuItem, Tooltip, Grid, Autocomplete
@@ -33,7 +33,6 @@ import {
 } from '../../features/maintenance/constants/maintenanceConstants';
 
 export default function HistorialRegistrosPage() {
-    const navigate = useNavigate();
     const location = useLocation();
     const dispatch = useDispatch();
 
@@ -303,16 +302,6 @@ export default function HistorialRegistrosPage() {
         }
     };
 
-    const handleMachineClick = (log: any) => {
-        if (!log.machine) return;
-        navigate('/mantenimiento/buscador', {
-            state: {
-                machine: log.machine,
-                plantId: log.machine?.plantId
-            }
-        });
-    };
-
     // Fast local memory filter for specific hours if time filter is enabled
     const filteredLogs = useMemo(() => {
         if (!filters.useTimeFilter) return logs;
@@ -345,8 +334,7 @@ export default function HistorialRegistrosPage() {
                 <Box>
                     <Typography 
                         variant="h6" 
-                        onClick={() => handleMachineClick(log)}
-                        sx={{ fontWeight: 900, color: '#3b82f6', cursor: log.machine ? 'pointer' : 'default', lineHeight: 1, '&:hover': { textDecoration: log.machine ? 'underline' : 'none' } }}
+                        sx={{ fontWeight: 900, color: '#3b82f6', lineHeight: 1 }}
                     >
                         MÁQUINA {log.machine?.number || log.machineId?.slice(0,6)}
                     </Typography>
