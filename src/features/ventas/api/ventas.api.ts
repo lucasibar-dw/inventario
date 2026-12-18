@@ -138,6 +138,18 @@ export const ventasApi = api.injectEndpoints({
             invalidatesTags: ['Ventas'],
         }),
 
+        importarPedidosFilas: builder.mutation<
+            { mensaje: string; importados: number; actualizados: number; articulosSinEstructura: number },
+            { filas: Record<string, any>[] }
+        >({
+            query: (body) => ({
+                url: 'ventas/importar-filas',
+                method: 'POST',
+                body,
+            }),
+            invalidatesTags: ['Ventas'],
+        }),
+
         getArticulosSinEstructura: builder.query<PedidoVenta[], void>({
             query: () => 'ventas/articulos-sin-estructura',
             providesTags: ['Ventas'],
@@ -161,6 +173,7 @@ export const {
     useAvanzarEstadioPedidoMutation,
     useEmitirRemitoSalidaMutation,
     useImportarPedidosExcelMutation,
+    useImportarPedidosFilasMutation,
     useGetArticulosSinEstructuraQuery,
     useGetMovimientosVentasQuery,
 } = ventasApi;

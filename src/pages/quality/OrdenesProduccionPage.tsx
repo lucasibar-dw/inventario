@@ -103,7 +103,6 @@ export default function OrdenesProduccionPage({ sectorMode }: OrdenesProduccionP
         try {
             const data = await parseOrdenes(formData).unwrap();
             setResult(data);
-            refetchUltima();
             refetchHistorial();
             if (data.fechas && data.fechas.length > 0) {
                 setSelectedFecha(data.fechas[0]);
