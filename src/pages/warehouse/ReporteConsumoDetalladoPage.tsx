@@ -224,7 +224,7 @@ export default function ReporteConsumoDetalladoPage() {
 
     const selectedCategoryName = useMemo(() => {
         if (!selectedCategoryId) return '';
-        const found = categories.find((c: any) => (c.id || c.nombre) === selectedCategoryId);
+        const found = categories.find((c: any) => String(c.id || c.nombre) === String(selectedCategoryId));
         return found?.nombre || selectedCategoryId;
     }, [categories, selectedCategoryId]);
 
@@ -639,7 +639,10 @@ export default function ReporteConsumoDetalladoPage() {
                             <YAxis stroke={themeColors.textDim} fontSize={12} tickLine={false} unit=" kg" />
                             <RechartsTooltip
                                 contentStyle={{ backgroundColor: '#1e2230', borderColor: themeColors.border, borderRadius: 8, color: '#fff' }}
-                                formatter={(value: any) => [`${Number(value).toLocaleString('es-AR')} kg`, selectionLabel ? `Salida ${selectionLabel}` : 'Salida Total']}
+                                formatter={(value: any) => {
+                                    const tooltipCategory = selectedCategoryName || selectedMaterial?.categoria || '';
+                                    return [`${Number(value).toLocaleString('es-AR')} kg`, tooltipCategory ? `Salida ${tooltipCategory}` : 'Salida Total'];
+                                }}
                             />
                             <Bar dataKey="kilos" fill={themeColors.primary} radius={[4, 4, 0, 0]} />
                         </BarChart>

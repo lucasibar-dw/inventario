@@ -1,25 +1,36 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-    Box, Typography, Button, TextField, Card as MuiCard,
-    CardContent, Autocomplete, IconButton, List, ListItem,
-    ListItemText, ListItemSecondaryAction, Chip,
-    FormGroup, FormControlLabel, Checkbox, Grid
+    Box,
+    Typography,
+    Button,
+    TextField,
+    Paper,
+    Autocomplete,
+    IconButton,
+    Chip,
+    Grid,
+    MenuItem,
+    Divider,
+    Tooltip,
+    Switch,
 } from '@mui/material';
-import { PageHeader, Spinner, Select } from '../../shared/ui';
+import { Spinner, useIsMobile } from '../../shared/ui';
 import { createSmartFilterOptions } from '../../shared/utils/search';
 import AddIcon from '@mui/icons-material/Add';
-import DeleteIcon from '@mui/icons-material/Delete';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import SendIcon from '@mui/icons-material/Send';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import HistoryIcon from '@mui/icons-material/History';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
+import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutline';
+import CheckIcon from '@mui/icons-material/Check';
 import {
     useGetPlantsQuery,
     useGetMachineTypesQuery,
     useGetMachinesQuery,
     useCreateMachineChangesBulkMutation,
-    useGetMachineChangesQuery,
-    useDeleteMachineChangeMutation,
 } from '../../entities/maintenance/api/maintenance.api';
 import { CHANGE_TYPES, CHANGE_TYPE_COLORS } from '../../features/maintenance/constants/maintenanceConstants';
 
@@ -34,8 +45,63 @@ interface PendingChange {
     generatedBy: string;
 }
 
+const themeTokens = {
+    accent: '#f59e0b',
+    accentHover: '#d97706',
+    accentTextOnFill: '#000000',
+    accentSoft: 'rgba(245, 158, 11, 0.12)',
+    accentBorder: 'rgba(245, 158, 11, 0.32)',
+    bgPrimary: 'var(--bg-primary, #0f1117)',
+    bgSurface: 'var(--bg-hover-row, rgba(255, 255, 255, 0.03))',
+    bgSubtle: 'var(--bg-alt-row, rgba(255, 255, 255, 0.02))',
+    bgHover: 'var(--bg-hover-dynamic, rgba(255, 255, 255, 0.05))',
+    inputBg: 'var(--bg-action-btn, rgba(255, 255, 255, 0.05))',
+    border: 'var(--border-dynamic-transparent, rgba(255, 255, 255, 0.08))',
+    borderStrong: 'var(--border-dynamic-transparent-strong, rgba(255, 255, 255, 0.16))',
+    text: 'var(--text-primary, #f3f4f6)',
+    textSecondary: 'var(--text-secondary, #d1d5db)',
+    textMuted: 'var(--text-muted, #9ca3af)',
+    success: '#10b981',
+    successHover: '#059669',
+    successSoft: 'rgba(16, 185, 129, 0.14)',
+    successBorder: 'rgba(16, 185, 129, 0.32)',
+    ongoing: '#38bdf8',
+    ongoingSoft: 'rgba(56, 189, 248, 0.12)',
+    ongoingBorder: 'rgba(56, 189, 248, 0.34)',
+    danger: '#ef4444',
+    dangerSoft: 'rgba(239, 68, 68, 0.12)',
+    dangerBorder: 'rgba(239, 68, 68, 0.3)',
+};
+
+const fieldSx = {
+    '& .MuiInputLabel-root': { color: themeTokens.textMuted, fontSize: '0.82rem' },
+    '& .MuiInputLabel-root.Mui-focused': { color: themeTokens.accent },
+    '& .MuiOutlinedInput-root': {
+        bgcolor: themeTokens.inputBg,
+        color: themeTokens.text,
+        borderRadius: 2,
+        fontSize: '0.86rem',
+        '& fieldset': { borderColor: themeTokens.border },
+        '&:hover fieldset': { borderColor: themeTokens.borderStrong },
+        '&.Mui-focused fieldset': { borderColor: themeTokens.accent },
+    },
+    '& .MuiSvgIcon-root': { color: themeTokens.textMuted },
+    '& .MuiFormHelperText-root': { color: themeTokens.textMuted, fontSize: '0.72rem' },
+};
+
+const sectionLabelSx = {
+    fontSize: '0.7rem',
+    fontWeight: 700,
+    letterSpacing: '0.07em',
+    textTransform: 'uppercase' as const,
+    color: themeTokens.textMuted,
+    display: 'block',
+    mb: 1,
+};
+
 export default function CambioArticuloPage() {
     const navigate = useNavigate();
+    const isMobile = useIsMobile();
     const historialRoute = '/mantenimiento/historial-cambios';
     const machineSearchRef = useRef<HTMLInputElement>(null);
 
@@ -66,18 +132,6 @@ export default function CambioArticuloPage() {
         { skip: !selectedPlantId || !tejTypeId }
     );
     const [createChangesBulk, { isLoading: isCreating }] = useCreateMachineChangesBulkMutation();
-    const [deleteChange] = useDeleteMachineChangeMutation();
-
-    // Load recent changes for the historial
-    const thirtyDaysAgo = useMemo(() => {
-        const d = new Date();
-        d.setDate(d.getDate() - 30);
-        return d.toISOString().split('T')[0];
-    }, []);
-    const { data: recentChanges = [], isLoading: loadingChanges } = useGetMachineChangesQuery(
-        { plantId: selectedPlantId || '', startDate: thirtyDaysAgo, endDate: defaultDate },
-        { skip: !selectedPlantId }
-    );
 
     // Auto-select defaults
     useEffect(() => {
@@ -95,7 +149,6 @@ export default function CambioArticuloPage() {
         }
     }, [machineTypes, tejTypeId]);
 
-    const plantOptions = useMemo(() => plants.map((p: any) => ({ value: p.id, label: p.name })), [plants]);
     const machineOptions = useMemo(() => machines.map((m: any) => ({
         value: m.id,
         label: `Máquina ${m.number}`,
@@ -103,15 +156,29 @@ export default function CambioArticuloPage() {
         codigoInterno: m.codigoInterno,
         nombre: m.nombre,
     })), [machines]);
+
     const filterMachineOptions = useMemo(
         () => createSmartFilterOptions<any>((o) => [o.label, o.number, o.codigoInterno, o.nombre]),
         []
     );
 
+    const ongoingInQueueCount = useMemo(
+        () => pendingChanges.filter((pc) => !pc.endTime).length,
+        [pendingChanges]
+    );
+
     const toggleChangeType = (value: string) => {
-        setSelectedChangeTypes(prev =>
-            prev.includes(value) ? prev.filter(t => t !== value) : [...prev, value]
+        setSelectedChangeTypes((prev) =>
+            prev.includes(value) ? prev.filter((t) => t !== value) : [...prev, value]
         );
+    };
+
+    const handleToggleOngoing = (checked: boolean) => {
+        setIsOngoing(checked);
+        if (checked) {
+            setEndHour('');
+            setEndMinute('');
+        }
     };
 
     const addToQueue = () => {
@@ -120,7 +187,6 @@ export default function CambioArticuloPage() {
 
         const matchedMachine = machineOptions.find((m: any) => m.value === selectedMachineId);
 
-        // Validate and pad hour/minute inputs for start time
         const sH = parseInt(startHour, 10);
         const sM = parseInt(startMinute, 10);
 
@@ -173,7 +239,7 @@ export default function CambioArticuloPage() {
             generatedBy,
         };
 
-        setPendingChanges(prev => [...prev, pending]);
+        setPendingChanges((prev) => [...prev, pending]);
         setSelectedMachineId(null);
         setObservation('');
         setSelectedChangeTypes([]);
@@ -184,14 +250,14 @@ export default function CambioArticuloPage() {
     };
 
     const removeFromQueue = (id: string) => {
-        setPendingChanges(prev => prev.filter(p => p.id !== id));
+        setPendingChanges((prev) => prev.filter((p) => p.id !== id));
     };
 
     const submitAll = async () => {
         if (pendingChanges.length === 0) return;
         try {
             await createChangesBulk({
-                items: pendingChanges.map(pc => ({
+                items: pendingChanges.map((pc) => ({
                     machineId: pc.machineId,
                     changeTypes: pc.changeTypes,
                     startTime: pc.startTime,
@@ -214,386 +280,745 @@ export default function CambioArticuloPage() {
         }
     };
 
-    const handleDeleteChange = async (id: string) => {
-        if (!confirm('¿Eliminar este cambio?')) return;
-        try {
-            await deleteChange(id).unwrap();
-        } catch (e) {
-            console.error('Error deleting change:', e);
-        }
-    };
-
     const formatTime = (iso: string | null | undefined) => {
         if (!iso) return 'En curso';
         const d = new Date(iso);
-        return d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+        return d.toLocaleString('es-AR', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+        });
     };
 
     if (loadingPlants || loadingTypes) return <Spinner />;
 
     return (
-        <Box sx={{ p: 3, maxWidth: '1200px', margin: '0 auto' }}>
-            <PageHeader
-                title="Cambios de Artículo"
-                subtitle="Registrar cambios de artículo en máquinas de tejeduría. Cargá múltiples cambios y envialos todos juntos."
+        <Box
+            sx={{
+                p: isMobile ? 1.5 : 3,
+                maxWidth: '1320px',
+                margin: '0 auto',
+                color: themeTokens.text,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 3,
+            }}
+        >
+            {/* Header */}
+            <Box
+                sx={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: { xs: 'flex-start', sm: 'center' },
+                    flexWrap: 'wrap',
+                    gap: 2,
+                }}
             >
-                <Button
-                    variant="outlined"
-                    startIcon={<HistoryIcon />}
-                    onClick={() => navigate(historialRoute)}
-                    sx={{ color: '#60a5fa', borderColor: '#60a5fa44', '&:hover': { borderColor: '#60a5fa', bgcolor: '#60a5fa15' } }}
-                >
-                    Ver Historial de Cambios
-                </Button>
-            </PageHeader>
+                <Box>
+                    <Typography
+                        variant="h5"
+                        sx={{
+                            fontWeight: 800,
+                            color: themeTokens.text,
+                            letterSpacing: '-0.4px',
+                            lineHeight: 1.2,
+                        }}
+                    >
+                        Registrar Cambios de Artículo
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: themeTokens.textMuted, display: 'block', mt: 0.4 }}>
+                        Cargá uno o múltiples cambios en máquinas de tejeduría y envialos juntos en un solo lote
+                    </Typography>
+                </Box>
 
-            <Grid container spacing={3}>
-                {/* Form Side */}
-                <Grid size={{ xs: 12, md: 5 }}>
-                    <MuiCard sx={{ bgcolor: 'var(--bg-secondary, #111827)', borderRadius: 2, border: '1px solid var(--border-dynamic, #1f2937)' }}>
-                        <CardContent sx={{ p: 3 }}>
-                            <Typography variant="h6" sx={{ mb: 2, color: 'var(--text-white-dynamic, white)', display: 'flex', alignItems: 'center', gap: 1 }}>
-                                <SwapHorizIcon /> Nuevo Cambio
-                            </Typography>
+                <Box sx={{ display: 'flex', gap: 1.25, alignItems: 'center', flexWrap: 'wrap', width: { xs: '100%', sm: 'auto' } }}>
+                    <TextField
+                        select
+                        label="Planta"
+                        value={selectedPlantId || ''}
+                        onChange={(e) => {
+                            setSelectedPlantId(e.target.value);
+                            setSelectedMachineId(null);
+                        }}
+                        size="small"
+                        sx={{ minWidth: { xs: '100%', sm: 195 }, ...fieldSx }}
+                    >
+                        {plants.map((p: any) => (
+                            <MenuItem key={p.id} value={p.id}>
+                                {p.name}
+                            </MenuItem>
+                        ))}
+                    </TextField>
 
-                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                {/* Plant selector */}
-                                <Select
-                                    label="Planta"
-                                    value={selectedPlantId || ''}
-                                    onChange={(val) => { setSelectedPlantId(val); setSelectedMachineId(null); }}
-                                    options={plantOptions}
-                                />
+                    <Button
+                        variant="outlined"
+                        size="small"
+                        startIcon={<HistoryIcon sx={{ fontSize: 18 }} />}
+                        onClick={() => navigate(historialRoute)}
+                        sx={{
+                            borderColor: themeTokens.border,
+                            color: themeTokens.text,
+                            fontWeight: 700,
+                            borderRadius: 2,
+                            px: 1.8,
+                            py: 0.9,
+                            textTransform: 'none',
+                            bgcolor: themeTokens.bgSurface,
+                            width: { xs: '100%', sm: 'auto' },
+                            '&:hover': {
+                                borderColor: themeTokens.accent,
+                                bgcolor: themeTokens.accentSoft,
+                                color: themeTokens.text,
+                            },
+                        }}
+                    >
+                        Ir al Historial
+                    </Button>
+                </Box>
+            </Box>
 
-                                {/* Machine search */}
-                                <Autocomplete
-                                    options={machineOptions}
-                                    getOptionLabel={(opt: any) => opt.label}
-                                    value={machineOptions.find((m: any) => m.value === selectedMachineId) || null}
-                                    onChange={(_, val: any) => setSelectedMachineId(val?.value || null)}
-                                    loading={loadingMachines}
-                                    filterOptions={filterMachineOptions}
-                                    autoHighlight
-                                    selectOnFocus
-                                    openOnFocus
-                                    handleHomeEndKeys
-                                    renderInput={(params) => (
-                                        <TextField {...params} label="Buscar Máquina (por número o código) *" variant="outlined"
-                                            inputRef={machineSearchRef}
-                                        />
-                                    )}
-                                    isOptionEqualToValue={(opt: any, val: any) => opt.value === val.value}
-                                />
-
-                                {/* Change Types checkboxes */}
-                                <Box>
-                                    <Typography variant="body2" sx={{ mb: 1, color: 'rgba(255,255,255,0.7)' }}>
-                                        Tipos de Cambio <span style={{ color: '#ef4444' }}>*</span>
-                                    </Typography>
-                                    <FormGroup row sx={{ gap: 0.5 }}>
-                                        {CHANGE_TYPES.map((ct) => (
-                                            <FormControlLabel
-                                                key={ct.value}
-                                                control={
-                                                    <Checkbox
-                                                        checked={selectedChangeTypes.includes(ct.value)}
-                                                        onChange={() => toggleChangeType(ct.value)}
-                                                        sx={{ color: CHANGE_TYPE_COLORS[ct.value], '&.Mui-checked': { color: CHANGE_TYPE_COLORS[ct.value] } }}
-                                                        size="small"
-                                                    />
-                                                }
-                                                label={
-                                                    <Chip
-                                                        label={ct.label}
-                                                        size="small"
-                                                        sx={{
-                                                            bgcolor: selectedChangeTypes.includes(ct.value)
-                                                                ? CHANGE_TYPE_COLORS[ct.value] + '33'
-                                                                : 'transparent',
-                                                            color: CHANGE_TYPE_COLORS[ct.value],
-                                                            border: `1px solid ${CHANGE_TYPE_COLORS[ct.value]}44`,
-                                                            cursor: 'pointer',
-                                                        }}
-                                                    />
-                                                }
-                                                sx={{ mr: 0.5 }}
-                                            />
-                                        ))}
-                                    </FormGroup>
-                                </Box>
-
-                                {/* Start time */}
-                                <Box>
-                                    <Typography variant="body2" sx={{ mb: 1, color: 'rgba(255,255,255,0.7)' }}>
-                                        Hora Inicio <span style={{ color: '#ef4444' }}>*</span>
-                                    </Typography>
-                                    <Box sx={{ display: 'flex', gap: 1 }}>
-                                        <TextField type="date" value={startDate} onChange={e => setStartDate(e.target.value)}
-                                            size="small" sx={{ flex: 2 }} />
-                                        <TextField 
-                                            value={startHour} 
-                                            onChange={e => setStartHour(e.target.value)}
-                                            size="small" 
-                                            sx={{ flex: 1 }} 
-                                            label="Hora"
-                                            inputProps={{ maxLength: 2, inputMode: 'numeric' }}
-                                        />
-                                        <TextField 
-                                            value={startMinute} 
-                                            onChange={e => setStartMinute(e.target.value)}
-                                            size="small" 
-                                            sx={{ flex: 1 }} 
-                                            label="Min"
-                                            inputProps={{ maxLength: 2, inputMode: 'numeric' }}
-                                        />
-                                    </Box>
-                                </Box>
-
-                                {/* Toggle cambio en curso */}
-                                <Box sx={{ bgcolor: isOngoing ? 'rgba(56, 189, 248, 0.08)' : 'transparent', p: 1, borderRadius: 1, border: isOngoing ? '1px solid rgba(56, 189, 248, 0.3)' : '1px solid transparent' }}>
-                                    <FormControlLabel
-                                        control={
-                                            <Checkbox
-                                                checked={isOngoing}
-                                                onChange={e => {
-                                                    const checked = e.target.checked;
-                                                    setIsOngoing(checked);
-                                                    if (checked) {
-                                                        setEndHour('');
-                                                        setEndMinute('');
-                                                    }
-                                                }}
-                                                size="small"
-                                                sx={{ color: '#38bdf8', '&.Mui-checked': { color: '#38bdf8' } }}
-                                            />
-                                        }
-                                        label={
-                                            <Typography variant="body2" sx={{ color: isOngoing ? '#38bdf8' : 'rgba(255,255,255,0.85)', fontWeight: isOngoing ? 700 : 500, fontSize: '0.85rem' }}>
-                                                Cambio en curso (máquina parada, sin arranque aún)
-                                            </Typography>
-                                        }
-                                    />
-                                    {isOngoing && (
-                                        <Typography variant="caption" sx={{ color: '#38bdf8', fontStyle: 'italic', display: 'block', mt: 0.5, pl: 4 }}>
-                                            ✓ La máquina se registrará como PARADA por cambio. Podrás cargar la hora de arranque desde el Historial cuando arranque.
-                                        </Typography>
-                                    )}
-                                </Box>
-
-                                {/* End time */}
-                                <Box sx={{ opacity: isOngoing ? 0.4 : 1, transition: 'opacity 0.2s' }}>
-                                    <Typography variant="body2" sx={{ mb: 0.5, color: 'rgba(255,255,255,0.7)' }}>
-                                        Hora Arranque {isOngoing ? '(En curso - Máquina parada)' : '(Opcional - Dejar vacío si sigue en curso)'}
-                                    </Typography>
-                                    <Box sx={{ display: 'flex', gap: 1 }}>
-                                        <TextField type="date" value={endDate} onChange={e => setEndDate(e.target.value)}
-                                            size="small" sx={{ flex: 2 }} disabled={isOngoing} />
-                                        <TextField 
-                                            value={endHour} 
-                                            onChange={e => {
-                                                setEndHour(e.target.value);
-                                                if (isOngoing && e.target.value) setIsOngoing(false);
-                                            }}
-                                            placeholder="HH"
-                                            size="small" 
-                                            sx={{ flex: 1 }} 
-                                            label="Hora"
-                                            disabled={isOngoing}
-                                            inputProps={{ maxLength: 2, inputMode: 'numeric' }}
-                                        />
-                                        <TextField 
-                                            value={endMinute} 
-                                            onChange={e => {
-                                                setEndMinute(e.target.value);
-                                                if (isOngoing && e.target.value) setIsOngoing(false);
-                                            }}
-                                            placeholder="MM"
-                                            size="small" 
-                                            sx={{ flex: 1 }} 
-                                            label="Min"
-                                            disabled={isOngoing}
-                                            inputProps={{ maxLength: 2, inputMode: 'numeric' }}
-                                        />
-                                    </Box>
-                                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.45)', display: 'block', mt: 0.5 }}>
-                                        Si la máquina sigue parada en cambio, no hace falta completar este horario.
-                                    </Typography>
-                                </Box>
-
-                                {/* Observation */}
-                                <TextField
-                                    label="Observación (opcional)"
-                                    value={observation}
-                                    onChange={e => setObservation(e.target.value)}
-                                    multiline rows={2}
-                                    variant="outlined" fullWidth
-                                />
-
-                                {/* Generated By (Responsable) */}
-                                <TextField
-                                    label="Realizado / Registrado por (opcional)"
-                                    value={generatedBy}
-                                    onChange={e => setGeneratedBy(e.target.value)}
-                                    placeholder="Ej: Gastón, Rubén..."
-                                    variant="outlined" fullWidth size="small"
-                                />
-
-                                {/* Add to queue */}
-                                <Button
-                                    variant="contained"
-                                    startIcon={<AddIcon />}
-                                    onClick={addToQueue}
-                                    sx={{ bgcolor: '#1f6feb', '&:hover': { bgcolor: '#1a5cc7' } }}
+            {/* Contenido principal: Carga + Cola */}
+            <Grid container spacing={3} alignItems="flex-start">
+                {/* Panel de carga */}
+                <Grid size={{ xs: 12, lg: 7 }}>
+                    <Paper
+                        elevation={0}
+                        sx={{
+                            bgcolor: themeTokens.bgSurface,
+                            border: `1px solid ${themeTokens.border}`,
+                            borderRadius: 3,
+                            p: { xs: 2, sm: 3 },
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 2.75,
+                        }}
+                    >
+                        {/* Cabecera del panel */}
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+                                <Box
+                                    sx={{
+                                        width: 34,
+                                        height: 34,
+                                        borderRadius: 2,
+                                        bgcolor: themeTokens.accentSoft,
+                                        border: `1px solid ${themeTokens.accentBorder}`,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        color: themeTokens.accent,
+                                    }}
                                 >
-                                    Agregar a Cola
-                                </Button>
+                                    <SwapHorizIcon fontSize="small" />
+                                </Box>
+                                <Box>
+                                    <Typography variant="subtitle1" sx={{ fontWeight: 800, color: themeTokens.text, lineHeight: 1.2 }}>
+                                        Nuevo cambio
+                                    </Typography>
+                                    <Typography variant="caption" sx={{ color: themeTokens.textMuted }}>
+                                        Completá los datos y sumalo a la cola
+                                    </Typography>
+                                </Box>
                             </Box>
-                        </CardContent>
-                    </MuiCard>
-                </Grid>
 
-                {/* Queue Side */}
-                <Grid size={{ xs: 12, md: 7 }}>
-                    {/* Pending Queue */}
-                    <MuiCard sx={{ bgcolor: 'var(--bg-secondary, #111827)', borderRadius: 2, border: '1px solid var(--border-dynamic, #1f2937)', mb: 3 }}>
-                        <CardContent sx={{ p: 3 }}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                                <Typography variant="h6" sx={{ color: 'var(--text-white-dynamic, white)' }}>
-                                    Cola de Cambios ({pendingChanges.length})
+                            <Chip
+                                size="small"
+                                label={loadingMachines ? 'Cargando...' : `${machines.length} máquinas`}
+                                sx={{
+                                    height: 24,
+                                    fontSize: '0.72rem',
+                                    fontWeight: 700,
+                                    bgcolor: themeTokens.bgPrimary,
+                                    color: themeTokens.textMuted,
+                                    border: `1px solid ${themeTokens.border}`,
+                                }}
+                            />
+                        </Box>
+
+                        {/* 1. Máquina */}
+                        <Box>
+                            <Typography component="span" sx={sectionLabelSx}>
+                                Máquina <span style={{ color: themeTokens.accent }}>*</span>
+                            </Typography>
+                            <Autocomplete
+                                options={machineOptions}
+                                getOptionLabel={(opt: any) => opt.label}
+                                value={machineOptions.find((m: any) => m.value === selectedMachineId) || null}
+                                onChange={(_, val: any) => setSelectedMachineId(val?.value || null)}
+                                loading={loadingMachines}
+                                filterOptions={filterMachineOptions}
+                                autoHighlight
+                                selectOnFocus
+                                openOnFocus
+                                handleHomeEndKeys
+                                renderInput={(params) => (
+                                    <TextField
+                                        {...params}
+                                        placeholder="Buscar por número o código..."
+                                        size="small"
+                                        inputRef={machineSearchRef}
+                                        sx={fieldSx}
+                                    />
+                                )}
+                                isOptionEqualToValue={(opt: any, val: any) => opt.value === val.value}
+                            />
+                        </Box>
+
+                        {/* 2. Tipos de cambio */}
+                        <Box>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                                <Typography component="span" sx={{ ...sectionLabelSx, mb: 0 }}>
+                                    Tipos de cambio <span style={{ color: themeTokens.accent }}>*</span>
                                 </Typography>
-                                {pendingChanges.length > 0 && (
-                                    <Button
-                                        variant="contained"
-                                        color="success"
-                                        startIcon={<SendIcon />}
-                                        onClick={submitAll}
-                                        disabled={isCreating}
-                                    >
-                                        {isCreating ? 'Enviando...' : `Enviar Todos (${pendingChanges.length})`}
-                                    </Button>
+                                {selectedChangeTypes.length > 0 && (
+                                    <Typography variant="caption" sx={{ color: themeTokens.accent, fontWeight: 700 }}>
+                                        {selectedChangeTypes.length} {selectedChangeTypes.length === 1 ? 'seleccionado' : 'seleccionados'}
+                                    </Typography>
                                 )}
                             </Box>
 
-                            {pendingChanges.length === 0 ? (
-                                <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.5)', textAlign: 'center', py: 3 }}>
-                                    No hay cambios en cola. Usá el formulario para agregar.
-                                </Typography>
-                            ) : (
-                                <List dense>
-                                    {pendingChanges.map((pc) => (
-                                        <ListItem key={pc.id} sx={{
-                                            bgcolor: '#1a2332', borderRadius: 1, mb: 1,
-                                            border: '1px solid #2d3748'
-                                        }}>
-                                            <ListItemText
-                                                primary={
-                                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                                                        <Typography variant="body2" sx={{ fontWeight: 700, color: 'var(--text-white-dynamic, white)' }}>
-                                                            {pc.machineLabel}
-                                                        </Typography>
-                                                        {pc.changeTypes.map(ct => (
-                                                            <Chip key={ct} label={CHANGE_TYPES.find(c => c.value === ct)?.label || ct}
-                                                                size="small"
-                                                                sx={{
-                                                                    bgcolor: (CHANGE_TYPE_COLORS[ct] || '#666') + '33',
-                                                                    color: CHANGE_TYPE_COLORS[ct] || 'var(--text-white-dynamic, #fff)',
-                                                                    fontSize: '0.7rem', height: 20
-                                                                }}
-                                                            />
-                                                        ))}
-                                                    </Box>
-                                                }
-                                                secondary={
-                                                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.6)', display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-                                                        <span>{formatTime(pc.startTime)} →</span>
-                                                        {pc.endTime ? (
-                                                            <span>{formatTime(pc.endTime)}</span>
-                                                        ) : (
-                                                            <Chip label="EN CURSO (PARADA)" size="small" sx={{ height: 18, fontSize: '0.65rem', bgcolor: '#38bdf825', color: '#38bdf8', fontWeight: 800, border: '1px solid #38bdf844' }} />
-                                                        )}
-                                                        {pc.observation ? ` | ${pc.observation}` : ''}
-                                                    </Typography>
-                                                }
-                                            />
-                                            <ListItemSecondaryAction>
-                                                <IconButton size="small" onClick={() => removeFromQueue(pc.id)} sx={{ color: '#ef4444' }}>
-                                                    <DeleteIcon fontSize="small" />
-                                                </IconButton>
-                                            </ListItemSecondaryAction>
-                                        </ListItem>
-                                    ))}
-                                </List>
-                            )}
-                        </CardContent>
-                    </MuiCard>
-
-                    {/* Recent History */}
-                    <MuiCard sx={{ bgcolor: 'var(--bg-secondary, #111827)', borderRadius: 2, border: '1px solid var(--border-dynamic, #1f2937)' }}>
-                        <CardContent sx={{ p: 3 }}>
-                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-                                <Typography variant="h6" sx={{ color: 'var(--text-white-dynamic, white)' }}>
-                                    Últimos Cambios Registrados
-                                </Typography>
-                                <Button
-                                    size="small"
-                                    onClick={() => navigate(historialRoute)}
-                                    sx={{ color: '#60a5fa', fontSize: '0.8rem', textTransform: 'none' }}
-                                >
-                                    Ver todos →
-                                </Button>
+                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                                {CHANGE_TYPES.map((ct) => {
+                                    const active = selectedChangeTypes.includes(ct.value);
+                                    const color = CHANGE_TYPE_COLORS[ct.value] || themeTokens.accent;
+                                    return (
+                                        <Chip
+                                            key={ct.value}
+                                            clickable
+                                            onClick={() => toggleChangeType(ct.value)}
+                                            icon={
+                                                active ? (
+                                                    <CheckIcon sx={{ fontSize: '15px !important', color: `${color} !important` }} />
+                                                ) : (
+                                                    <Box
+                                                        sx={{
+                                                            width: 7,
+                                                            height: 7,
+                                                            borderRadius: '50%',
+                                                            bgcolor: color,
+                                                            ml: '8px !important',
+                                                            opacity: 0.75,
+                                                        }}
+                                                    />
+                                                )
+                                            }
+                                            label={ct.label}
+                                            sx={{
+                                                height: 34,
+                                                px: 0.5,
+                                                borderRadius: 2,
+                                                fontSize: '0.82rem',
+                                                fontWeight: active ? 800 : 600,
+                                                bgcolor: active ? `${color}24` : themeTokens.bgSubtle,
+                                                color: active ? themeTokens.text : themeTokens.textSecondary,
+                                                border: `1px solid ${active ? `${color}88` : themeTokens.border}`,
+                                                transition: 'all 0.14s ease',
+                                                '&:hover': {
+                                                    bgcolor: active ? `${color}30` : themeTokens.bgHover,
+                                                    borderColor: active ? color : themeTokens.borderStrong,
+                                                },
+                                            }}
+                                        />
+                                    );
+                                })}
                             </Box>
-                            {loadingChanges ? <Spinner /> : (
-                                <List dense>
-                                    {(recentChanges as any[]).slice(0, 20).map((change: any) => (
-                                        <ListItem key={change.id} sx={{
-                                            bgcolor: '#0d1520', borderRadius: 1, mb: 0.5,
-                                            border: '1px solid var(--border-dynamic, #1f2937)'
-                                        }}>
-                                            <ListItemText
-                                                primary={
-                                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                                                        <Typography variant="body2" sx={{ fontWeight: 700, color: 'var(--text-white-dynamic, white)', minWidth: '90px' }}>
-                                                            Máq. {change.machine?.number}
-                                                        </Typography>
-                                                        {(change.changeTypes || []).map((ct: string) => (
-                                                            <Chip key={ct} label={CHANGE_TYPES.find(c => c.value === ct)?.label || ct}
-                                                                size="small"
-                                                                sx={{
-                                                                    bgcolor: (CHANGE_TYPE_COLORS[ct] || '#666') + '33',
-                                                                    color: CHANGE_TYPE_COLORS[ct] || 'var(--text-white-dynamic, #fff)',
-                                                                    fontSize: '0.65rem', height: 18
-                                                                }}
-                                                            />
-                                                        ))}
-                                                        <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.5)', ml: 'auto' }}>
-                                                            {change.durationFormatted || ''}
-                                                        </Typography>
-                                                    </Box>
-                                                }
-                                                secondary={
-                                                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)' }}>
-                                                        {formatTime(change.startTime)} → {formatTime(change.endTime)}
-                                                        {change.observation ? ` | ${change.observation}` : ''}
-                                                        {' | '}{change.generatedBy}
-                                                    </Typography>
-                                                }
-                                            />
-                                            <ListItemSecondaryAction>
-                                                <IconButton size="small" onClick={() => handleDeleteChange(change.id)} sx={{ color: '#ef4444' }}>
-                                                    <DeleteIcon fontSize="small" />
-                                                </IconButton>
-                                            </ListItemSecondaryAction>
-                                        </ListItem>
-                                    ))}
-                                    {(recentChanges as any[]).length === 0 && (
-                                        <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.4)', textAlign: 'center', py: 2 }}>
-                                            No hay cambios registrados aún.
+                        </Box>
+
+                        <Divider sx={{ borderColor: themeTokens.border }} />
+
+                        {/* 3. Horarios */}
+                        <Grid container spacing={2}>
+                            {/* Inicio */}
+                            <Grid size={{ xs: 12, sm: 6 }}>
+                                <Box
+                                    sx={{
+                                        bgcolor: themeTokens.bgSubtle,
+                                        border: `1px solid ${themeTokens.border}`,
+                                        borderRadius: 2.5,
+                                        p: 2,
+                                        height: '100%',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: 1.5,
+                                    }}
+                                >
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                                        <AccessTimeIcon sx={{ fontSize: 16, color: themeTokens.accent }} />
+                                        <Typography sx={{ fontSize: '0.78rem', fontWeight: 800, color: themeTokens.text }}>
+                                            Hora de inicio <span style={{ color: themeTokens.accent }}>*</span>
                                         </Typography>
-                                    )}
-                                </List>
+                                    </Box>
+
+                                    <TextField
+                                        type="date"
+                                        label="Fecha"
+                                        value={startDate}
+                                        onChange={(e) => setStartDate(e.target.value)}
+                                        size="small"
+                                        fullWidth
+                                        InputLabelProps={{ shrink: true }}
+                                        sx={fieldSx}
+                                    />
+
+                                    <Box sx={{ display: 'flex', gap: 1 }}>
+                                        <TextField
+                                            value={startHour}
+                                            onChange={(e) => setStartHour(e.target.value)}
+                                            size="small"
+                                            label="Hora"
+                                            placeholder="HH"
+                                            fullWidth
+                                            inputProps={{ maxLength: 2, inputMode: 'numeric' }}
+                                            sx={fieldSx}
+                                        />
+                                        <TextField
+                                            value={startMinute}
+                                            onChange={(e) => setStartMinute(e.target.value)}
+                                            size="small"
+                                            label="Min"
+                                            placeholder="MM"
+                                            fullWidth
+                                            inputProps={{ maxLength: 2, inputMode: 'numeric' }}
+                                            sx={fieldSx}
+                                        />
+                                    </Box>
+                                </Box>
+                            </Grid>
+
+                            {/* Arranque / En curso */}
+                            <Grid size={{ xs: 12, sm: 6 }}>
+                                <Box
+                                    sx={{
+                                        bgcolor: isOngoing ? themeTokens.ongoingSoft : themeTokens.bgSubtle,
+                                        border: `1px solid ${isOngoing ? themeTokens.ongoingBorder : themeTokens.border}`,
+                                        borderRadius: 2.5,
+                                        p: 2,
+                                        height: '100%',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        gap: 1.5,
+                                        transition: 'all 0.16s ease',
+                                    }}
+                                >
+                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.7 }}>
+                                            {isOngoing ? (
+                                                <PauseCircleOutlineIcon sx={{ fontSize: 16, color: themeTokens.ongoing }} />
+                                            ) : (
+                                                <PlayArrowRoundedIcon sx={{ fontSize: 18, color: themeTokens.success }} />
+                                            )}
+                                            <Typography sx={{ fontSize: '0.78rem', fontWeight: 800, color: themeTokens.text }}>
+                                                Hora de arranque
+                                            </Typography>
+                                        </Box>
+
+                                        <Box
+                                            onClick={() => handleToggleOngoing(!isOngoing)}
+                                            sx={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: 0.4,
+                                                cursor: 'pointer',
+                                                userSelect: 'none',
+                                            }}
+                                        >
+                                            <Typography
+                                                variant="caption"
+                                                sx={{
+                                                    fontSize: '0.72rem',
+                                                    fontWeight: 700,
+                                                    color: isOngoing ? themeTokens.ongoing : themeTokens.textMuted,
+                                                }}
+                                            >
+                                                En curso
+                                            </Typography>
+                                            <Switch
+                                                size="small"
+                                                checked={isOngoing}
+                                                onChange={(e) => handleToggleOngoing(e.target.checked)}
+                                                onClick={(e) => e.stopPropagation()}
+                                                sx={{
+                                                    '& .MuiSwitch-switchBase.Mui-checked': { color: themeTokens.ongoing },
+                                                    '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': {
+                                                        bgcolor: themeTokens.ongoing,
+                                                    },
+                                                }}
+                                            />
+                                        </Box>
+                                    </Box>
+
+                                    <Box sx={{ opacity: isOngoing ? 0.42 : 1, transition: 'opacity 0.16s ease', display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+                                        <TextField
+                                            type="date"
+                                            label="Fecha"
+                                            value={endDate}
+                                            onChange={(e) => setEndDate(e.target.value)}
+                                            size="small"
+                                            fullWidth
+                                            disabled={isOngoing}
+                                            InputLabelProps={{ shrink: true }}
+                                            sx={fieldSx}
+                                        />
+
+                                        <Box sx={{ display: 'flex', gap: 1 }}>
+                                            <TextField
+                                                value={endHour}
+                                                onChange={(e) => {
+                                                    setEndHour(e.target.value);
+                                                    if (isOngoing && e.target.value) setIsOngoing(false);
+                                                }}
+                                                placeholder="HH"
+                                                size="small"
+                                                label="Hora"
+                                                fullWidth
+                                                disabled={isOngoing}
+                                                inputProps={{ maxLength: 2, inputMode: 'numeric' }}
+                                                sx={fieldSx}
+                                            />
+                                            <TextField
+                                                value={endMinute}
+                                                onChange={(e) => {
+                                                    setEndMinute(e.target.value);
+                                                    if (isOngoing && e.target.value) setIsOngoing(false);
+                                                }}
+                                                placeholder="MM"
+                                                size="small"
+                                                label="Min"
+                                                fullWidth
+                                                disabled={isOngoing}
+                                                inputProps={{ maxLength: 2, inputMode: 'numeric' }}
+                                                sx={fieldSx}
+                                            />
+                                        </Box>
+                                    </Box>
+
+                                    <Typography
+                                        variant="caption"
+                                        sx={{
+                                            fontSize: '0.7rem',
+                                            lineHeight: 1.35,
+                                            color: isOngoing ? themeTokens.ongoing : themeTokens.textMuted,
+                                            fontWeight: isOngoing ? 600 : 400,
+                                        }}
+                                    >
+                                        {isOngoing
+                                            ? 'Se registrará como PARADA por cambio. Podrás cargar el arranque desde el Historial.'
+                                            : 'Opcional: dejá vacío si la máquina sigue parada.'}
+                                    </Typography>
+                                </Box>
+                            </Grid>
+                        </Grid>
+
+                        {/* 4. Responsable y Observación */}
+                        <Grid container spacing={2}>
+                            <Grid size={{ xs: 12, sm: 5 }}>
+                                <Typography component="span" sx={sectionLabelSx}>
+                                    Registrado por
+                                </Typography>
+                                <TextField
+                                    value={generatedBy}
+                                    onChange={(e) => setGeneratedBy(e.target.value)}
+                                    placeholder="Ej: Gastón, Rubén..."
+                                    size="small"
+                                    fullWidth
+                                    sx={fieldSx}
+                                />
+                            </Grid>
+
+                            <Grid size={{ xs: 12, sm: 7 }}>
+                                <Typography component="span" sx={sectionLabelSx}>
+                                    Observación
+                                </Typography>
+                                <TextField
+                                    value={observation}
+                                    onChange={(e) => setObservation(e.target.value)}
+                                    placeholder="Nota breve opcional..."
+                                    size="small"
+                                    fullWidth
+                                    multiline
+                                    minRows={1}
+                                    maxRows={3}
+                                    sx={fieldSx}
+                                />
+                            </Grid>
+                        </Grid>
+
+                        {/* Acción principal */}
+                        <Box sx={{ display: 'flex', justifyContent: 'flex-end', pt: 0.5 }}>
+                            <Button
+                                variant="contained"
+                                disableElevation
+                                startIcon={<AddIcon />}
+                                onClick={addToQueue}
+                                sx={{
+                                    bgcolor: themeTokens.accent,
+                                    color: themeTokens.accentTextOnFill,
+                                    fontWeight: 800,
+                                    borderRadius: 2,
+                                    px: 3,
+                                    py: 1.05,
+                                    textTransform: 'none',
+                                    width: { xs: '100%', sm: 'auto' },
+                                    '&:hover': { bgcolor: themeTokens.accentHover },
+                                }}
+                            >
+                                Agregar a la cola
+                            </Button>
+                        </Box>
+                    </Paper>
+                </Grid>
+
+                {/* Panel de cola de envío */}
+                <Grid size={{ xs: 12, lg: 5 }}>
+                    <Paper
+                        elevation={0}
+                        sx={{
+                            bgcolor: themeTokens.bgSurface,
+                            border: `1px solid ${pendingChanges.length > 0 ? themeTokens.borderStrong : themeTokens.border}`,
+                            borderRadius: 3,
+                            p: { xs: 2, sm: 3 },
+                            position: { lg: 'sticky' },
+                            top: { lg: 24 },
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 2,
+                        }}
+                    >
+                        {/* Cabecera de la cola */}
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: themeTokens.text }}>
+                                    Cola de envío
+                                </Typography>
+                                <Chip
+                                    size="small"
+                                    label={pendingChanges.length}
+                                    sx={{
+                                        height: 22,
+                                        minWidth: 28,
+                                        fontSize: '0.75rem',
+                                        fontWeight: 800,
+                                        bgcolor: pendingChanges.length > 0 ? themeTokens.accentSoft : themeTokens.bgPrimary,
+                                        color: pendingChanges.length > 0 ? themeTokens.accent : themeTokens.textMuted,
+                                        border: `1px solid ${pendingChanges.length > 0 ? themeTokens.accentBorder : themeTokens.border}`,
+                                    }}
+                                />
+                            </Box>
+
+                            {ongoingInQueueCount > 0 && (
+                                <Chip
+                                    size="small"
+                                    label={`${ongoingInQueueCount} en curso`}
+                                    sx={{
+                                        height: 22,
+                                        fontSize: '0.7rem',
+                                        fontWeight: 800,
+                                        bgcolor: themeTokens.ongoingSoft,
+                                        color: themeTokens.ongoing,
+                                        border: `1px solid ${themeTokens.ongoingBorder}`,
+                                    }}
+                                />
                             )}
-                        </CardContent>
-                    </MuiCard>
+                        </Box>
+
+                        {/* Lista o estado vacío */}
+                        {pendingChanges.length === 0 ? (
+                            <Box
+                                sx={{
+                                    py: 7,
+                                    px: 2,
+                                    textAlign: 'center',
+                                    borderRadius: 2.5,
+                                    border: `1px dashed ${themeTokens.border}`,
+                                    bgcolor: themeTokens.bgSubtle,
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'center',
+                                    gap: 1.25,
+                                }}
+                            >
+                                <Box
+                                    sx={{
+                                        width: 44,
+                                        height: 44,
+                                        borderRadius: '50%',
+                                        bgcolor: themeTokens.bgPrimary,
+                                        border: `1px solid ${themeTokens.border}`,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        color: themeTokens.textMuted,
+                                    }}
+                                >
+                                    <SwapHorizIcon />
+                                </Box>
+                                <Typography variant="body2" sx={{ fontWeight: 700, color: themeTokens.textSecondary }}>
+                                    Todavía no hay cambios en cola
+                                </Typography>
+                                <Typography variant="caption" sx={{ color: themeTokens.textMuted, maxWidth: 260 }}>
+                                    Completá el formulario de la izquierda para ir acumulando cambios antes de enviarlos.
+                                </Typography>
+                            </Box>
+                        ) : (
+                            <Box
+                                sx={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: 1.25,
+                                    maxHeight: { lg: '54vh' },
+                                    overflowY: 'auto',
+                                    pr: 0.5,
+                                }}
+                            >
+                                {pendingChanges.map((pc) => {
+                                    const itemOngoing = !pc.endTime;
+                                    return (
+                                        <Box
+                                            key={pc.id}
+                                            sx={{
+                                                bgcolor: themeTokens.bgPrimary,
+                                                border: `1px solid ${itemOngoing ? themeTokens.ongoingBorder : themeTokens.border}`,
+                                                borderRadius: 2.5,
+                                                p: 1.75,
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                gap: 1,
+                                            }}
+                                        >
+                                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                                    <Typography variant="body2" sx={{ fontWeight: 800, color: themeTokens.text }}>
+                                                        {pc.machineLabel}
+                                                    </Typography>
+                                                    {itemOngoing && (
+                                                        <Chip
+                                                            label="EN CURSO"
+                                                            size="small"
+                                                            sx={{
+                                                                height: 19,
+                                                                fontSize: '0.64rem',
+                                                                fontWeight: 900,
+                                                                bgcolor: themeTokens.ongoingSoft,
+                                                                color: themeTokens.ongoing,
+                                                                border: `1px solid ${themeTokens.ongoingBorder}`,
+                                                            }}
+                                                        />
+                                                    )}
+                                                </Box>
+
+                                                <Tooltip title="Quitar de la cola">
+                                                    <IconButton
+                                                        size="small"
+                                                        onClick={() => removeFromQueue(pc.id)}
+                                                        sx={{
+                                                            color: themeTokens.textMuted,
+                                                            p: 0.4,
+                                                            '&:hover': {
+                                                                color: themeTokens.danger,
+                                                                bgcolor: themeTokens.dangerSoft,
+                                                            },
+                                                        }}
+                                                    >
+                                                        <DeleteOutlineIcon fontSize="small" />
+                                                    </IconButton>
+                                                </Tooltip>
+                                            </Box>
+
+                                            <Box sx={{ display: 'flex', gap: 0.6, flexWrap: 'wrap' }}>
+                                                {pc.changeTypes.map((ct) => {
+                                                    const color = CHANGE_TYPE_COLORS[ct] || themeTokens.textMuted;
+                                                    return (
+                                                        <Chip
+                                                            key={ct}
+                                                            label={CHANGE_TYPES.find((c) => c.value === ct)?.label || ct}
+                                                            size="small"
+                                                            sx={{
+                                                                height: 21,
+                                                                fontSize: '0.7rem',
+                                                                fontWeight: 700,
+                                                                bgcolor: `${color}22`,
+                                                                color,
+                                                                border: `1px solid ${color}44`,
+                                                            }}
+                                                        />
+                                                    );
+                                                })}
+                                            </Box>
+
+                                            <Typography
+                                                variant="caption"
+                                                sx={{
+                                                    color: themeTokens.textSecondary,
+                                                    fontVariantNumeric: 'tabular-nums',
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    gap: 0.75,
+                                                    flexWrap: 'wrap',
+                                                }}
+                                            >
+                                                <span>{formatTime(pc.startTime)}</span>
+                                                <span style={{ color: themeTokens.textMuted }}>→</span>
+                                                <span style={{ color: itemOngoing ? themeTokens.ongoing : themeTokens.textSecondary, fontWeight: itemOngoing ? 700 : 400 }}>
+                                                    {itemOngoing ? 'Parada (sin arranque)' : formatTime(pc.endTime)}
+                                                </span>
+                                            </Typography>
+
+                                            {(pc.generatedBy || pc.observation) && (
+                                                <Typography
+                                                    variant="caption"
+                                                    sx={{
+                                                        color: themeTokens.textMuted,
+                                                        fontSize: '0.72rem',
+                                                        borderTop: `1px solid ${themeTokens.border}`,
+                                                        pt: 0.8,
+                                                    }}
+                                                >
+                                                    {pc.generatedBy && (
+                                                        <strong style={{ color: themeTokens.textSecondary }}>{pc.generatedBy}</strong>
+                                                    )}
+                                                    {pc.generatedBy && pc.observation ? ' · ' : ''}
+                                                    {pc.observation}
+                                                </Typography>
+                                            )}
+                                        </Box>
+                                    );
+                                })}
+                            </Box>
+                        )}
+
+                        {pendingChanges.length > 0 && (
+                            <>
+                                <Divider sx={{ borderColor: themeTokens.border }} />
+                                <Button
+                                    variant="contained"
+                                    disableElevation
+                                    fullWidth
+                                    startIcon={<SendIcon />}
+                                    onClick={submitAll}
+                                    disabled={isCreating}
+                                    sx={{
+                                        bgcolor: themeTokens.success,
+                                        color: '#000',
+                                        fontWeight: 800,
+                                        borderRadius: 2,
+                                        py: 1.15,
+                                        textTransform: 'none',
+                                        '&:hover': { bgcolor: themeTokens.successHover },
+                                        '&.Mui-disabled': {
+                                            bgcolor: themeTokens.successSoft,
+                                            color: themeTokens.textMuted,
+                                        },
+                                    }}
+                                >
+                                    {isCreating
+                                        ? 'Enviando cambios...'
+                                        : `Enviar ${pendingChanges.length} ${pendingChanges.length === 1 ? 'cambio' : 'cambios'}`}
+                                </Button>
+                            </>
+                        )}
+                    </Paper>
                 </Grid>
             </Grid>
         </Box>
