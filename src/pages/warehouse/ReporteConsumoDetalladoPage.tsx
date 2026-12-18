@@ -222,29 +222,95 @@ export default function ReporteConsumoDetalladoPage() {
         return Array.from(materialsMap.values()).sort((a, b) => b.totalKilos - a.totalKilos);
     }, [materialsMap]);
 
+    const selectedCategoryName = useMemo(() => {
+        if (!selectedCategoryId) return '';
+        const found = categories.find((c: any) => (c.id || c.nombre) === selectedCategoryId);
+        return found?.nombre || selectedCategoryId;
+    }, [categories, selectedCategoryId]);
+
     // Materiales filtrados por la categoría seleccionada
     const categoryMaterialsList = useMemo(() => {
         if (!selectedCategoryId) return allMaterialsList;
         return allMaterialsList.filter(m => m.categoryId === selectedCategoryId || m.categoria === selectedCategoryId);
     }, [allMaterialsList, selectedCategoryId]);
 
-    // Material activo para la Ficha Destacada (se adapta a la categoría seleccionada)
-    const activeMaterial = useMemo(() => {
-        if (!categoryMaterialsList.length) return null;
-        if (selectedMaterialId) {
-            const found = categoryMaterialsList.find(m => m.id === selectedMaterialId);
-            if (found) return found;
-        }
-        return categoryMaterialsList[0];
+    // Material seleccionado en el filtro superior (null = todos)
+    const selectedMaterial = useMemo(() => {
+        if (!selectedMaterialId) return null;
+        return categoryMaterialsList.find(m => m.id === selectedMaterialId) || null;
     }, [categoryMaterialsList, selectedMaterialId]);
 
-    // Conteo para los botones de foco (respetando la categoría seleccionada)
-    const countCritical = useMemo(() => categoryMaterialsList.filter(m => m.mesesCobertura < 1 && m.mesesCobertura !== Infinity).length, [categoryMaterialsList]);
-    const countLow = useMemo(() => categoryMaterialsList.filter(m => m.mesesCobertura > 6 && m.stockActual > 0).length, [categoryMaterialsList]);
+    // Lista efectiva según todos los filtros superiores (Año + Depósito + Categoría + Material)
+    const scopedMaterialsList = useMemo(() => {
+        if (selectedMaterial) return [selectedMaterial];
+        return categoryMaterialsList;
+    }, [categoryMaterialsList, selectedMaterial]);
 
-    // Lista filtrada según Foco + Categoría + Búsqueda
+    // Datos de la Ficha Destacada (material seleccionado o consolidado de toda la selección filtrada)
+    const activeMaterial = useMemo(() => {
+        if (!scopedMaterialsList.length) return null;
+        if (selectedMaterial) {
+            return {
+                ...selectedMaterial,
+                movements: [...selectedMaterial.movements].sort((a, b) =>
+                    String(b.fecha || '').localeCompare(String(a.fecha || ''))
+                )
+            };
+        }
+
+        const monthlyKilos = Array(12).fill(0);
+        const clientsMap: Record<string, number> = {};
+        const movements: any[] = [];
+        let totalKilos = 0;
+        let totalBultos = 0;
+        let stockActual = 0;
+
+        scopedMaterialsList.forEach((m) => {
+            totalKilos += m.totalKilos;
+            totalBultos += m.totalBultos;
+            stockActual += m.stockActual;
+            m.monthlyKilos.forEach((kg, idx) => {
+                monthlyKilos[idx] += kg;
+            });
+            Object.entries(m.clientsMap).forEach(([client, qty]) => {
+                clientsMap[client] = (clientsMap[client] || 0) + qty;
+            });
+            movements.push(...m.movements);
+        });
+
+        movements.sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+
+        const promedioMensual = monthsElapsed > 0 ? (totalKilos / monthsElapsed) : 0;
+        const mesesCobertura = promedioMensual > 0 ? (stockActual / promedioMensual) : Infinity;
+
+        return {
+            id: '__ALL__',
+            codigoInterno: selectedCategoryName || 'Todos los materiales',
+            descripcion: selectedCategoryName
+                ? `Consolidado de ${selectedCategoryName} (${scopedMaterialsList.length} materiales)`
+                : `Consolidado general (${scopedMaterialsList.length} materiales)`,
+            unidad: 'KG',
+            categoria: selectedCategoryName || 'Todas las categorías',
+            categoryId: selectedCategoryId,
+            proveedor: '—',
+            totalKilos,
+            totalBultos,
+            stockActual,
+            promedioMensual,
+            mesesCobertura,
+            monthlyKilos,
+            clientsMap,
+            movements
+        };
+    }, [scopedMaterialsList, selectedMaterial, monthsElapsed, selectedCategoryName, selectedCategoryId]);
+
+    // Conteo para los botones de foco (respetando todos los filtros superiores)
+    const countCritical = useMemo(() => scopedMaterialsList.filter(m => m.mesesCobertura < 1 && m.mesesCobertura !== Infinity).length, [scopedMaterialsList]);
+    const countLow = useMemo(() => scopedMaterialsList.filter(m => m.mesesCobertura > 6 && m.stockActual > 0).length, [scopedMaterialsList]);
+
+    // Lista filtrada según Filtros Superiores + Foco + Búsqueda
     const filteredMaterialsList = useMemo(() => {
-        let list = categoryMaterialsList;
+        let list = scopedMaterialsList;
 
         if (filterFocus === 'CRITICAL') {
             list = list.filter(m => m.mesesCobertura < 1 && m.mesesCobertura !== Infinity);
@@ -261,14 +327,14 @@ export default function ReporteConsumoDetalladoPage() {
         }
 
         return list;
-    }, [categoryMaterialsList, filterFocus, searchQuery]);
+    }, [scopedMaterialsList, filterFocus, searchQuery]);
 
     const pagination = useClientPagination(filteredMaterialsList, 15);
 
-    // ── Resumen de Evolución Mensual de la Categoría Seleccionada (o Global si no hay filtro) ──
+    // ── Resumen de Evolución Mensual del Conjunto Filtrado ──
     const monthlyCategoryEvolution = useMemo(() => {
         const months = Array(12).fill(0);
-        categoryMaterialsList.forEach((m) => {
+        scopedMaterialsList.forEach((m) => {
             m.monthlyKilos.forEach((kg, idx) => {
                 months[idx] += kg;
             });
@@ -278,15 +344,15 @@ export default function ReporteConsumoDetalladoPage() {
             mes: name,
             kilos: Number(months[idx].toFixed(1))
         }));
-    }, [categoryMaterialsList]);
+    }, [scopedMaterialsList]);
 
-    // Totales rápidos para los KPIs (respetando la categoría seleccionada)
+    // Totales rápidos para los KPIs (respetando todos los filtros superiores)
     const kpis = useMemo(() => {
         let totalKilos = 0;
         let totalBultos = 0;
         const remitosSet = new Set<string>();
 
-        categoryMaterialsList.forEach((m) => {
+        scopedMaterialsList.forEach((m) => {
             totalKilos += m.totalKilos;
             totalBultos += m.totalBultos;
             m.movements.forEach((mov: any) => {
@@ -297,7 +363,7 @@ export default function ReporteConsumoDetalladoPage() {
         });
 
         const promMensualGlobal = monthsElapsed > 0 ? (totalKilos / monthsElapsed) : 0;
-        const topMaterial = categoryMaterialsList[0] || null;
+        const topMaterial = scopedMaterialsList[0] || null;
 
         return {
             totalKilos,
@@ -306,7 +372,11 @@ export default function ReporteConsumoDetalladoPage() {
             promMensualGlobal,
             topMaterial
         };
-    }, [categoryMaterialsList, monthsElapsed]);
+    }, [scopedMaterialsList, monthsElapsed]);
+
+    const selectionLabel = selectedMaterial
+        ? selectedMaterial.codigoInterno
+        : selectedCategoryName || '';
 
     // Exportación a Excel
     const handleExportExcel = () => {
@@ -410,8 +480,8 @@ export default function ReporteConsumoDetalladoPage() {
                         ))}
                     </Box>
 
-                    {/* Filtros de Depósito y Categoría */}
-                    <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
+                    {/* Filtros de Depósito, Categoría y Material */}
+                    <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap', flex: { xs: '1 1 100%', lg: '0 1 auto' } }}>
                         <TextField
                             select
                             size="small"
@@ -452,6 +522,36 @@ export default function ReporteConsumoDetalladoPage() {
                                 <MenuItem key={c.id || c.nombre} value={c.id || c.nombre}>{c.nombre}</MenuItem>
                             ))}
                         </TextField>
+
+                        <Autocomplete
+                            options={categoryMaterialsList}
+                            getOptionLabel={(option) => `${option.codigoInterno} - ${option.descripcion} (${option.totalKilos.toLocaleString('es-AR', { maximumFractionDigits: 0 })} kg)`}
+                            value={selectedMaterial}
+                            onChange={(_, val) => setSelectedMaterialId(val?.id || null)}
+                            isOptionEqualToValue={(option, val) => option.id === val.id}
+                            filterOptions={filterMaterials}
+                            autoHighlight
+                            selectOnFocus
+                            openOnFocus
+                            handleHomeEndKeys
+                            sx={{ minWidth: { xs: '100%', sm: 280, md: 320 } }}
+                            renderInput={(params) => (
+                                <TextField
+                                    {...params}
+                                    size="small"
+                                    label="Material"
+                                    placeholder={selectedCategoryName ? `Todos en ${selectedCategoryName}...` : 'Todos los materiales...'}
+                                    sx={{
+                                        '& .MuiOutlinedInput-root': {
+                                            bgcolor: themeColors.inputBg,
+                                            borderRadius: 2,
+                                            fontSize: '0.85rem',
+                                            color: themeColors.text
+                                        }
+                                    }}
+                                />
+                            )}
+                        />
                     </Box>
                 </Box>
             </Paper>
@@ -460,7 +560,7 @@ export default function ReporteConsumoDetalladoPage() {
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' }, gap: 1.5 }}>
                 <Paper sx={{ p: 1.8, bgcolor: themeColors.cardBg, border: `1px solid ${themeColors.border}`, borderRadius: 2.5 }}>
                     <Typography variant="caption" sx={{ color: themeColors.textDim, fontWeight: 700, textTransform: 'uppercase', fontSize: '0.65rem' }}>
-                        Total Despachado {selectedCategoryId ? `(${selectedCategoryId})` : `(${selectedYear})`}
+                        Total Despachado {selectionLabel ? `(${selectionLabel})` : `(${selectedYear})`}
                     </Typography>
                     <Typography variant="h5" sx={{ fontWeight: 900, color: themeColors.primary, mt: 0.5 }}>
                         {kpis.totalKilos.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}{' '}
@@ -489,7 +589,7 @@ export default function ReporteConsumoDetalladoPage() {
                         Materiales en esta selección
                     </Typography>
                     <Typography variant="h5" sx={{ fontWeight: 900, color: themeColors.text, mt: 0.5 }}>
-                        {categoryMaterialsList.length}
+                        {scopedMaterialsList.length}
                     </Typography>
                     <Typography variant="caption" sx={{ color: themeColors.textDim, fontSize: '0.72rem' }}>
                         Artículos con salida registrada
@@ -498,7 +598,7 @@ export default function ReporteConsumoDetalladoPage() {
 
                 <Paper sx={{ p: 1.8, bgcolor: themeColors.cardBg, border: `1px solid ${themeColors.border}`, borderRadius: 2.5 }}>
                     <Typography variant="caption" sx={{ color: themeColors.textDim, fontWeight: 700, textTransform: 'uppercase', fontSize: '0.65rem' }}>
-                        Mayor Salida {selectedCategoryId ? 'en Categoría' : `(${selectedYear})`}
+                        Mayor Salida {selectedMaterial ? 'Seleccionada' : selectedCategoryName ? 'en Categoría' : `(${selectedYear})`}
                     </Typography>
                     <Typography variant="h6" sx={{ fontWeight: 900, color: themeColors.success, mt: 0.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {kpis.topMaterial ? kpis.topMaterial.codigoInterno : '—'}
@@ -514,12 +614,14 @@ export default function ReporteConsumoDetalladoPage() {
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
                     <Box>
                         <Typography variant="subtitle2" sx={{ fontWeight: 800, color: themeColors.text }}>
-                            📈 Salidas Mensuales {selectedCategoryId ? `de Categoría: ${selectedCategoryId}` : `Totales de Fábrica`} ({selectedYear})
+                            📈 Salidas Mensuales {selectedMaterial ? `de ${selectedMaterial.codigoInterno}` : selectedCategoryName ? `de Categoría: ${selectedCategoryName}` : `Totales de Fábrica`} ({selectedYear})
                         </Typography>
                         <Typography variant="caption" sx={{ color: themeColors.textDim }}>
-                            {selectedCategoryId
-                                ? `Volumen consolidado despachado por remito para todos los materiales de ${selectedCategoryId}`
-                                : `Volumen consolidado despachado por remito de todos los materiales`}
+                            {selectedMaterial
+                                ? `Volumen despachado por remito para ${selectedMaterial.descripcion}`
+                                : selectedCategoryName
+                                    ? `Volumen consolidado despachado por remito para todos los materiales de ${selectedCategoryName}`
+                                    : `Volumen consolidado despachado por remito de todos los materiales`}
                         </Typography>
                     </Box>
                     <Chip
@@ -537,7 +639,7 @@ export default function ReporteConsumoDetalladoPage() {
                             <YAxis stroke={themeColors.textDim} fontSize={12} tickLine={false} unit=" kg" />
                             <RechartsTooltip
                                 contentStyle={{ backgroundColor: '#1e2230', borderColor: themeColors.border, borderRadius: 8, color: '#fff' }}
-                                formatter={(value: any) => [`${Number(value).toLocaleString('es-AR')} kg`, selectedCategoryId ? `Salida ${selectedCategoryId}` : 'Salida Total']}
+                                formatter={(value: any) => [`${Number(value).toLocaleString('es-AR')} kg`, selectionLabel ? `Salida ${selectionLabel}` : 'Salida Total']}
                             />
                             <Bar dataKey="kilos" fill={themeColors.primary} radius={[4, 4, 0, 0]} />
                         </BarChart>
@@ -546,41 +648,20 @@ export default function ReporteConsumoDetalladoPage() {
             </Paper>
 
             {/* ══════════════════════════════════════════════════════════════════════
-                SECCIÓN 1: CONSULTA RÁPIDA Y FICHA DEL MATERIAL (El 80% del uso)
+                SECCIÓN 1: FICHA DETALLADA SEGÚN FILTROS ACTIVOS
                ══════════════════════════════════════════════════════════════════════ */}
             <Paper sx={{ p: 2.5, bgcolor: '#12151f', border: `1px solid ${themeColors.primary}40`, borderRadius: 3, boxShadow: '0 4px 20px rgba(0,0,0,0.25)' }}>
-                {/* Selector / Buscador Rápido del Material */}
-                <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2, alignItems: { xs: 'stretch', md: 'center' }, mb: 2.5 }}>
+                {/* Encabezado y resumen rápido de la selección */}
+                <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2, alignItems: { xs: 'stretch', md: 'center' }, justifyContent: 'space-between', mb: 2.5 }}>
                     <Box sx={{ flex: 1 }}>
-                        <Typography variant="caption" sx={{ color: themeColors.primary, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.5px', display: 'block', mb: 0.5 }}>
-                            🔍 CONSULTA DIRECTA DE CUALQUIER MATERIAL:
+                        <Typography variant="caption" sx={{ color: themeColors.primary, fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.5px', display: 'block', mb: 0.3 }}>
+                            {selectedMaterial ? '🔍 FICHA DEL MATERIAL SELECCIONADO' : '📊 RESUMEN CONSOLIDADO DE LA SELECCIÓN'}
                         </Typography>
-                        <Autocomplete
-                            options={categoryMaterialsList}
-                            getOptionLabel={(option) => `${option.codigoInterno} - ${option.descripcion} (${option.totalKilos.toLocaleString('es-AR', { maximumFractionDigits: 0 })} kg)`}
-                            value={activeMaterial}
-                            onChange={(_, val) => setSelectedMaterialId(val?.id || null)}
-                            isOptionEqualToValue={(option, val) => option.id === val.id}
-                            filterOptions={filterMaterials}
-                            autoHighlight
-                            selectOnFocus
-                            openOnFocus
-                            handleHomeEndKeys
-                            renderInput={(params) => (
-                                <TextField
-                                    {...params}
-                                    size="small"
-                                    placeholder={selectedCategoryId ? `Filtrando por ${selectedCategoryId}... Escribí código o nombre` : "Escribí código o nombre del material para ver su ficha inmediata..."}
-                                    sx={{
-                                        '& .MuiOutlinedInput-root': {
-                                            bgcolor: 'rgba(255,255,255,0.06)',
-                                            borderRadius: 2,
-                                            color: themeColors.text
-                                        }
-                                    }}
-                                />
-                            )}
-                        />
+                        <Typography variant="subtitle1" sx={{ fontWeight: 800, color: themeColors.text }}>
+                            {activeMaterial
+                                ? (selectedMaterial ? `${activeMaterial.codigoInterno} — ${activeMaterial.descripcion}` : activeMaterial.descripcion)
+                                : 'Sin datos para los filtros seleccionados'}
+                        </Typography>
                     </Box>
 
                     {activeMaterial && (
@@ -743,7 +824,7 @@ export default function ReporteConsumoDetalladoPage() {
                                 borderColor: filterFocus === 'ALL' ? themeColors.primary : themeColors.border
                             }}
                         >
-                            Todos ({allMaterialsList.length})
+                            Todos ({scopedMaterialsList.length})
                         </Button>
 
                         <Button
@@ -874,7 +955,7 @@ export default function ReporteConsumoDetalladoPage() {
                                         cobColor = themeColors.warning;
                                     }
 
-                                    const isSelected = activeMaterial?.id === m.id;
+                                    const isSelected = selectedMaterial?.id === m.id;
 
                                     return (
                                         <TableRow
